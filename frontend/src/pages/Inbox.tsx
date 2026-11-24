@@ -88,7 +88,7 @@ function Conversation({ id, onChanged }: { id: number; onChanged: () => void }) 
         <form className="composer" onSubmit={e => send(e, false)}>
           <label htmlFor="simtxt" className="sr">Message</label>
           <textarea id="simtxt" value={text} maxLength={4000} onChange={e => setText(e.target.value)}
-            placeholder="Reply to the customer, or test: send as customer, e.g. 16A MCB 50 pcs" />
+            placeholder="Type a reply to the customer…" />
           <div style={{ display: "grid", gap: 6 }}>
             <button className="btn pri sm" type="submit" disabled={busy || !text.trim()}>Send reply</button>
             {user.simulateEnabled && <button className="btn sm" type="button" disabled={busy || !text.trim()} onClick={e => send(e, true)}>Send as customer</button>}
