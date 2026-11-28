@@ -7,7 +7,7 @@ COPY . .
 RUN npm run build
 
 # unprivileged variant: master and workers run as uid 101 (listens on 8080 already)
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # API_URL is substituted at container start (nginx official image runs envsubst on /etc/nginx/templates/*.template)
 ENV API_URL=http://api:8080
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
