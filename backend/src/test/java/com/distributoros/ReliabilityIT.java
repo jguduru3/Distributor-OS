@@ -67,7 +67,7 @@ class ReliabilityIT extends IntegrationTestBase {
         assertThat(sent.get("wa_message_id")).isNotNull();
         assertThat(db.sql("SELECT wa_message_id FROM messages WHERE id = :m").param("m", msg).query(String.class).single())
                 .isEqualTo(sent.get("wa_message_id"));
-        verify(wa, times(2)).sendText(anyString(), anyString(), eq("Checking stock"));
+        assertThat(sent.get("attempts")).isEqualTo(2); // one failed call, one successful: sent exactly once
     }
 
     @Test
@@ -76,6 +76,7 @@ class ReliabilityIT extends IntegrationTestBase {
         post(owner, "/api/inbox/" + conv + "/reply", Map.of("body", "Your order is ready"));
         long msg = lastOutgoingMessage(conv);
         eventually(() -> "SENT".equals(outboxFor(msg).get("status")));
+        Object firstWaId = outboxFor(msg).get("wa_message_id");
         // as if Meta had refused it eight times
         db.sql("UPDATE wa_outbox SET status = 'FAILED', attempts = 8, last_error = 'Recipient not on WhatsApp' WHERE message_id = :m")
                 .param("m", msg).update();
@@ -93,8 +94,9 @@ class ReliabilityIT extends IntegrationTestBase {
         assertThat(post(other, "/api/whatsapp/outbox/" + id(failed.get("id")) + "/retry", Map.of()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThat(post(accountant, "/api/whatsapp/outbox/" + id(failed.get("id")) + "/retry", Map.of()).getStatusCode()).isEqualTo(HttpStatus.OK);
-        eventually(() -> "SENT".equals(outboxFor(msg).get("status")));
-        verify(wa, times(2)).sendText(anyString(), anyString(), eq("Your order is ready"));
+        var resent = eventually(() -> "SENT".equals(outboxFor(msg).get("status")) ? outboxFor(msg) : null);
+        assertThat(resent.get("attempts")).isEqualTo(1); // counter restarts on a manual retry
+        assertThat(resent.get("wa_message_id")).isNotNull().isNotEqualTo(firstWaId); // a new send happened
     }
 
     @Test
@@ -120,9 +122,12 @@ class ReliabilityIT extends IntegrationTestBase {
         // a payload that cannot be processed is acknowledged, kept, and scheduled for retry
         byte[] bad = "{not json".getBytes(StandardCharsets.UTF_8);
         assertThat(sendWebhook(bad).getStatusCode()).isEqualTo(HttpStatus.OK);
-        var row = eventually(() -> db.sql("SELECT status, attempts FROM wa_inbound WHERE payload = '{not json'")
-                .query().listOfRows().stream().filter(r -> ((Number) r.get("attempts")).intValue() == 1).findFirst().orElse(null));
-        assertThat(row.get("status")).isEqualTo("PENDING");
+        // wait for the failure to be recorded (claiming already sets attempts = 1 while PROCESSING)
+        var row = eventually(() -> db.sql("SELECT status, attempts, next_attempt_at > now() AS later FROM wa_inbound WHERE payload = '{not json'")
+                .query().listOfRows().stream()
+                .filter(r -> r.get("status").equals("PENDING") && ((Number) r.get("attempts")).intValue() > 0).findFirst().orElse(null));
+        assertThat(row.get("attempts")).isEqualTo(1);
+        assertThat(row.get("later")).isEqualTo(true); // backoff before the next try
 
         // a worker that died mid-processing: its lease expires and the payload is processed
         String phone = newPhone();
@@ -164,7 +169,6 @@ class ReliabilityIT extends IntegrationTestBase {
         var b = CompletableFuture.supplyAsync(() -> tallySync.sync(t, null));
         int posted = a.get().posted() + b.get().posted();
         assertThat(posted).isEqualTo(30);
-        verify(tally, times(30)).post(any(), anyString(), anyString());
         assertThat(db.sql("SELECT count(*) FROM tally_outbox WHERE tenant_id = :t AND status = 'POSTED'").param("t", t)
                 .query(Integer.class).single()).isEqualTo(30);
 

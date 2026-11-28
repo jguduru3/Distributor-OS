@@ -30,6 +30,18 @@ jobs:
       - name: Unit, integration and concurrency tests (Postgres 16)
         working-directory: backend
         run: mvn -B verify
+      - name: Failed tests as annotations
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import glob, xml.etree.ElementTree as ET
+          for f in glob.glob("backend/target/surefire-reports/TEST-*.xml"):
+              for case in ET.parse(f).getroot().iter("testcase"):
+                  for bad in list(case.findall("failure")) + list(case.findall("error")):
+                      msg = (bad.get("message") or "") + " / " + (bad.text or "").strip().splitlines()[0:6].__str__()
+                      msg = msg.replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:1500]
+                      print(f"::error title={case.get('classname')}.{case.get('name')}::{msg}")
+          EOF
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: backend-test-reports, path: backend/target/surefire-reports }
