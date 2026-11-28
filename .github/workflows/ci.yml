@@ -59,7 +59,7 @@ jobs:
     defaults: { run: { working-directory: frontend } }
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm run typecheck
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Start the full stack (Postgres, Azurite, API, web)
         run: LOGIN_RATE_LIMIT=10000 docker compose up -d --build --wait --wait-timeout 300
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with: { node-version: '22' }
       - name: Playwright end-to-end tests
         working-directory: tests/e2e
