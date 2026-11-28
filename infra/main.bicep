@@ -30,6 +30,8 @@ param whatsappMode string = 'mock'
 param tallyMode string = 'mock'
 param tallyUrl string = ''
 param tallyCompany string = ''
+@description('Comma-separated tenant ids allowed to use the live Tally connection (it belongs to one business).')
+param tallyTenantIds string = ''
 @description('Load the fictional demo tenant and data. Use false for a real business.')
 param loadDemoData bool = false
 param postgresSku string = 'Standard_B1ms'
@@ -217,6 +219,9 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
           { name: 'TALLY_MODE', value: tallyMode }
           { name: 'TALLY_URL', value: tallyUrl }
           { name: 'TALLY_COMPANY', value: tallyCompany }
+          { name: 'TALLY_TENANT_IDS', value: tallyTenantIds }
+          // production refuses to start with development defaults; demo deploys allow the simulator
+          { name: 'APP_ENV', value: loadDemoData ? 'demo' : 'production' }
           { name: 'TALLY_AUTO_SYNC', value: tallyMode == 'http' ? 'true' : 'false' }
           { name: 'SIMULATE_ENABLED', value: loadDemoData ? 'true' : 'false' }
           { name: 'SWAGGER_ENABLED', value: 'false' }

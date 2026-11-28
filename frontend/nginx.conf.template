@@ -5,9 +5,21 @@ server {
   client_max_body_size 6m;
   server_tokens off;
 
+  # Client IP: trust X-Forwarded-For only from the platform's private ingress hops (Container Apps / compose),
+  # taking the right-most address that is not one of them. A client cannot spoof its IP by sending the header,
+  # which keeps the API's per-IP login limit meaningful.
+  set_real_ip_from 10.0.0.0/8;
+  set_real_ip_from 172.16.0.0/12;
+  set_real_ip_from 192.168.0.0/16;
+  set_real_ip_from 100.64.0.0/10;
+  set_real_ip_from 127.0.0.1;
+  real_ip_header X-Forwarded-For;
+  real_ip_recursive on;
+
   include /etc/nginx/snippets/security-headers.conf;
 
   gzip on;
+  gzip_min_length 1024;
   gzip_types text/css application/javascript application/json image/svg+xml;
 
   location = /healthz { access_log off; return 200 "ok"; }
@@ -16,9 +28,13 @@ server {
     proxy_pass ${API_URL};
     proxy_http_version 1.1;
     proxy_set_header Host $proxy_host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    # one hop, already resolved above: the API sees exactly the client address
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Request-Id $request_id;
+    proxy_connect_timeout 5s;
     proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
   }
 
   location /assets/ {

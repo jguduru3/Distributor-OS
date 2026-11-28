@@ -129,7 +129,7 @@ class OperationsIT extends IntegrationTestBase {
         long amit = getList(owner, "/api/field/live").getBody().stream().filter(p -> "Amit Jadhav".equals(p.get("name")))
                 .map(p -> id(p.get("userId"))).findFirst().orElseThrow();
         assertThat(getList(owner, "/api/field/trail/" + amit).getBody()).isNotEmpty();
-        assertThat(getList(sales, "/api/field/live").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(getStatus(sales, "/api/field/live")).isEqualTo(HttpStatus.FORBIDDEN);
 
         String email = "founder" + newPhone() + "@new.example";
         var s = rest.postForEntity("/api/signup", Map.of("businessName", "New Traders", "ownerName", "Founder", "email", email,

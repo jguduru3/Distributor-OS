@@ -26,6 +26,23 @@ public class IntegrationConfig {
         return new MockWhatsAppClient();
     }
 
+    /**
+     * Runs WhatsApp sends and webhook processing right after commit, off the request thread. Bounded: when it
+     * is full the work is simply left queued in the database and the scheduled workers pick it up.
+     */
+    @Bean(name = "integrationExecutor", destroyMethod = "shutdown")
+    org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor integrationExecutor() {
+        var ex = new org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor();
+        ex.setCorePoolSize(2);
+        ex.setMaxPoolSize(8);
+        ex.setQueueCapacity(500);
+        ex.setThreadNamePrefix("integration-");
+        ex.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+        ex.setWaitForTasksToCompleteOnShutdown(true);
+        ex.setAwaitTerminationSeconds(20);
+        return ex;
+    }
+
     @Bean
     TallyClient tallyClient(AppProperties props) {
         return props.tally().isHttp() ? new HttpTallyClient(props.tally().url()) : new MockTallyClient();

@@ -5,6 +5,7 @@ import com.distributoros.application.shared.AuthUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import com.distributoros.infrastructure.security.UserStatusCache;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,8 +22,11 @@ import java.util.Map;
 public class UserController {
     private final JdbcClient db;
     private final PasswordEncoder encoder;
+    private final UserStatusCache status;
 
-    public UserController(JdbcClient db, PasswordEncoder encoder) { this.db = db; this.encoder = encoder; }
+    public UserController(JdbcClient db, PasswordEncoder encoder, UserStatusCache status) {
+        this.db = db; this.encoder = encoder; this.status = status;
+    }
 
     @GetMapping
     public List<Map<String, Object>> list(@AuthenticationPrincipal AuthUser u) {
@@ -61,6 +65,7 @@ public class UserController {
         int n = db.sql("UPDATE users SET active = false WHERE id = :id AND tenant_id = :t")
                 .param("id", id).param("t", u.tenantId()).update();
         if (n == 0) throw ApiException.notFound("User");
+        status.forget(id);
         return Map.of("ok", true);
     }
 }

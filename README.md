@@ -74,20 +74,25 @@ Previews: `docs/ui/desktop.png`, `docs/ui/tablet.png`, `docs/ui/phone.png`.
   stock in and a Purchase voucher for Tally.
 - **Tally:** invoices and receipts are written to `tally_outbox` in the same transaction as the business change and
   posted by `POST /api/tally/sync` or the scheduled worker (`TALLY_AUTO_SYNC=true`), using `FOR UPDATE SKIP LOCKED`.
-- **WhatsApp:** `POST /api/webhooks/whatsapp` checks Meta's `X-Hub-Signature-256` HMAC, de-duplicates by message id,
-  and stores voice notes and photos in Blob Storage. Replies are sent only after the order transaction commits.
+- **WhatsApp:** `POST /api/webhooks/whatsapp` checks Meta's `X-Hub-Signature-256` HMAC, stores the payload in `wa_inbound`
+  and returns 200; a worker then downloads voice notes and photos to Blob Storage, reads them and drafts the order
+  (retried with backoff, de-duplicated by message id). Outgoing messages are written to `wa_outbox` in the same
+  transaction as the business change and sent after commit, with retries.
 
 ## Configuration
 
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | local Postgres | Azure adds `?sslmode=require` |
+| `APP_ENV` | `dev` | `production` refuses to start with development defaults (dev JWT secret, simulator on, Swagger on, default DB password, no `sslmode=require`, demo data, local blob storage). Bicep sets it unless demo data is loaded |
 | `JWT_SECRET` | dev value | 32+ characters in production |
 | `WHATSAPP_MODE` | `mock` | `cloud` needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` |
 | `TALLY_MODE` | `mock` | `http` posts XML to `TALLY_URL` (TallyPrime port 9000 through a relay or VPN) |
+| `TALLY_TENANT_IDS` | empty | With `TALLY_MODE=http`, the tenant ids allowed to use that Tally connection (it belongs to one business). Others get `409 TALLY_NOT_CONNECTED` and their vouchers stay queued |
 | `BLOB_MODE` | `local` | `azure` uses `AZURE_STORAGE_CONNECTION_STRING` or `AZURE_STORAGE_ACCOUNT_URL` + managed identity |
-| `SIMULATE_ENABLED` | `true` | Turn off in production; it lets users inject test WhatsApp messages |
-| `LOGIN_RATE_LIMIT` | `10` | Attempts per IP and email per 5 minutes |
+| `SIMULATE_ENABLED` | `false` | Lets users inject test WhatsApp messages; docker compose turns it on for local use |
+| `SWAGGER_ENABLED` | `false` | API docs at `/swagger-ui.html` |
+| `LOGIN_RATE_LIMIT` | `10` | Attempts per IP and email per 5 minutes; each account also allows 5× this across all IPs |
 | `SIGNUP_ENABLED` | `false` | Lets new businesses create an account |
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_SPEECH_LANGUAGE` | off | Voice-note transcription (Bicep creates the resource) |
 | `AZURE_VISION_ENDPOINT`, `AZURE_VISION_KEY` | off | Reading photos of handwritten order lists |
@@ -114,6 +119,9 @@ reached through the app's managed identity.
 ```bash
 cd backend && mvn verify            # unit + Testcontainers integration + concurrency tests (needs Docker)
 cd frontend && npm test             # 40 component and logic tests
+# No Docker? Point the integration tests at an empty Postgres 16 database instead of Testcontainers:
+TEST_DATABASE_URL=jdbc:postgresql://localhost:5432/dos_test TEST_DATABASE_USER=dos mvn verify
+# Playwright with an installed browser instead of its download: PW_CHANNEL=chrome (or msedge) BASE_URL=... npx playwright test
 bash tests/load/pgbench/run.sh      # DB concurrency invariants (needs a migrated + seeded "dos" database)
 python3 scripts/check_sql.py backend/src/main/java postgresql://...           # PREPAREs every SQL statement
 python3 scripts/check_dynamic_sql.py backend/src/main/java postgresql://...   # and every assembled variant

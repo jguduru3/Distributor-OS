@@ -26,25 +26,32 @@ import java.util.Map;
  */
 @Service
 public class TallyPullService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TallyPullService.class);
     private final JdbcClient db;
     private final TallyClient tally;
     private final StockService stock;
     private final Activity activity;
     private final AppProperties props;
 
-    public TallyPullService(JdbcClient db, TallyClient tally, StockService stock, Activity activity, AppProperties props) {
+    private final TallyAccess access;
+
+    public TallyPullService(JdbcClient db, TallyClient tally, StockService stock, Activity activity, AppProperties props,
+                            TallyAccess access) {
         this.db = db; this.tally = tally; this.stock = stock; this.activity = activity; this.props = props;
+        this.access = access;
     }
 
     @Transactional
     public Map<String, Object> pull(long tenantId, long userId, boolean applyStock) {
+        access.require(tenantId);
         List<TallyMasters.StockItem> items;
         List<TallyMasters.Ledger> ledgers;
         try {
             items = TallyMasters.stockItems(tally.export(TallyMasters.stockItemsRequest(props.tally().company())));
             ledgers = TallyMasters.ledgers(tally.export(TallyMasters.ledgersRequest(props.tally().company())));
         } catch (Exception e) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "TALLY_UNREACHABLE", "Could not read from Tally: " + e.getMessage());
+            log.warn("Tally pull failed for tenant {}", tenantId, e); // details (hosts, ports) stay in the logs
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "TALLY_UNREACHABLE", "Could not read from Tally. Check that Tally is open and reachable, then try again.");
         }
         long godown = stock.defaultGodown(tenantId);
         int itemsMatched = 0, itemsCreated = 0, stockUpdated = 0, stockSkipped = 0;

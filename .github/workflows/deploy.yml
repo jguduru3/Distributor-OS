@@ -3,6 +3,9 @@ name: Deploy to Azure
 # Needs repository variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_RG, AZURE_LOCATION, APP_PREFIX
 # and secrets: POSTGRES_ADMIN_PASSWORD, JWT_SECRET (32+ chars), optionally WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET,
 # WHATSAPP_VERIFY_TOKEN. The federated credential (OIDC) needs Contributor + User Access Administrator on the resource group.
+# Live settings for automatic deploys come from repository variables, so a push never resets them to mock:
+# WHATSAPP_MODE (mock|cloud), TALLY_MODE (mock|http), TALLY_URL, TALLY_COMPANY, TALLY_TENANT_IDS, SIGNUP_ENABLED.
+# Give the "production" environment required reviewers as a second gate.
 on:
   workflow_run:
     workflows: [CI]
@@ -24,7 +27,14 @@ concurrency: deploy-production
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # Only CI runs of pushes to this repository's main deploy. A fork's pull request from a branch named "main"
+    # also matches the workflow_run branch filter and must never reach the production secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -72,9 +82,11 @@ jobs:
                postgresAdminPassword="$POSTGRES_ADMIN_PASSWORD" jwtSecret="$JWT_SECRET" \
                whatsappAccessToken="$WHATSAPP_ACCESS_TOKEN" whatsappAppSecret="$WHATSAPP_APP_SECRET" \
                whatsappVerifyToken="$WHATSAPP_VERIFY_TOKEN" \
-               whatsappMode='${{ inputs.whatsappMode || 'mock' }}' tallyMode='${{ inputs.tallyMode || 'mock' }}' \
+               whatsappMode='${{ inputs.whatsappMode || vars.WHATSAPP_MODE || 'mock' }}' \
+               tallyMode='${{ inputs.tallyMode || vars.TALLY_MODE || 'mock' }}' \
+               tallyUrl='${{ vars.TALLY_URL }}' tallyCompany='${{ vars.TALLY_COMPANY }}' tallyTenantIds='${{ vars.TALLY_TENANT_IDS }}' \
                loadDemoData=${{ inputs.loadDemoData || false }} \
-               signupEnabled=${{ inputs.signupEnabled || false }} enableAi=${{ inputs.enableAi != false }} \
+               signupEnabled=${{ inputs.signupEnabled || vars.SIGNUP_ENABLED || false }} enableAi=${{ inputs.enableAi != false }} \
                whatsappReminderTemplate="${{ vars.WHATSAPP_REMINDER_TEMPLATE }}" whatsappDispatchTemplate="${{ vars.WHATSAPP_DISPATCH_TEMPLATE }}" \
                whatsappPoTemplate="${{ vars.WHATSAPP_PO_TEMPLATE }}" \
             --query properties.outputs -o json)

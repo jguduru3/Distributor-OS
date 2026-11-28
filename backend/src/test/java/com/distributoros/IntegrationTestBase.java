@@ -18,11 +18,22 @@ import java.util.concurrent.atomic.AtomicLong;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 public abstract class IntegrationTestBase {
-    static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16-alpine");
-    static { PG.start(); }
+    /**
+     * Uses Testcontainers by default. Set TEST_DATABASE_URL (plus TEST_DATABASE_USER / TEST_DATABASE_PASSWORD)
+     * to run against an existing, empty Postgres 16 database instead (machines without Docker).
+     */
+    static final String EXTERNAL_URL = System.getenv("TEST_DATABASE_URL");
+    static final PostgreSQLContainer<?> PG = EXTERNAL_URL == null ? new PostgreSQLContainer<>("postgres:16-alpine") : null;
+    static { if (PG != null) PG.start(); }
 
     @DynamicPropertySource
     static void db(DynamicPropertyRegistry r) {
+        if (PG == null) {
+            r.add("spring.datasource.url", () -> EXTERNAL_URL);
+            r.add("spring.datasource.username", () -> System.getenv().getOrDefault("TEST_DATABASE_USER", "postgres"));
+            r.add("spring.datasource.password", () -> System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", ""));
+            return;
+        }
         r.add("spring.datasource.url", PG::getJdbcUrl);
         r.add("spring.datasource.username", PG::getUsername);
         r.add("spring.datasource.password", PG::getPassword);
@@ -61,6 +72,27 @@ public abstract class IntegrationTestBase {
 
     protected ResponseEntity<List<Map<String, Object>>> getList(String token, String url) {
         return rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth(token)), LIST);
+    }
+
+    /** Status of a GET whose body is not needed (error responses are objects, not lists). */
+    protected HttpStatusCode getStatus(String token, String url) {
+        return rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth(token)), String.class).getStatusCode();
+    }
+
+    /** Waits for asynchronous work (webhook processing, WhatsApp sends) to show its effect. */
+    protected static <T> T eventually(java.util.function.Supplier<T> probe) {
+        long deadline = System.currentTimeMillis() + 15_000;
+        RuntimeException last = null;
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                T v = probe.get();
+                if (v != null && !Boolean.FALSE.equals(v)) return v;
+            } catch (RuntimeException e) {
+                last = e;
+            }
+            try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
+        }
+        throw new AssertionError("Condition not met within 15 s", last);
     }
 
     protected static long id(Object o) { return ((Number) o).longValue(); }

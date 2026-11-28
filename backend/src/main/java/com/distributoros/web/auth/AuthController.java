@@ -41,7 +41,7 @@ public class AuthController {
     public Map<String, Object> login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
         String email = req.email().trim().toLowerCase();
         String key = http.getRemoteAddr() + "|" + email;
-        if (!limiter.allow(key)) {
+        if (!limiter.allow(key) || !limiter.allowAccount(email)) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many login attempts. Try again in 5 minutes.");
         }
         var row = db.sql("""

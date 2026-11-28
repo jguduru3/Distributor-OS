@@ -55,7 +55,9 @@ export default function Orders() {
 
 function OrderRow({ o, vehicles, onChanged, canCancel, canMove }: { o: Order; vehicles: Vehicle[]; onChanged: () => void; canCancel: boolean; canMove: boolean }) {
   const { busy, run } = useAction();
-  const [veh, setVeh] = useState<number | "">(vehicles[0]?.id ?? "");
+  // vehicles may load after the row mounts, so fall back to the first one until the user picks
+  const [picked, setVeh] = useState<number | "">("");
+  const veh = picked !== "" && vehicles.some(v => v.id === picked) ? picked : (vehicles[0]?.id ?? "");
   const act = (path: string, body: unknown, msg: string | ((r: Record<string, string>) => string)) =>
     run(() => post<Record<string, string>>(`/api/orders/${o.id}/${path}`, body), msg).then(onChanged).catch(() => {});
   return (
@@ -72,7 +74,7 @@ function OrderRow({ o, vehicles, onChanged, canCancel, canMove }: { o: Order; ve
           <select id={`veh-${o.id}`} value={veh} onChange={e => setVeh(Number(e.target.value))} style={{ padding: 4, border: "1px solid var(--line)", borderRadius: 6, background: "var(--surface-2)", fontSize: 12 }}>
             {vehicles.map(v => <option key={v.id} value={v.id}>{v.regNo} · {v.driver.split(" ")[0]}</option>)}
           </select>
-          <button className="btn pri sm" disabled={busy || veh === ""} onClick={() => act("dispatch", { vehicleId: veh }, r => `${r.invoice} raised and queued for Tally. Loaded on ${r.vehicle} (${r.driver}).`)}>Dispatch & invoice</button>
+          <button className="btn pri sm" disabled={busy || vehicles.length === 0} onClick={() => act("dispatch", { vehicleId: veh }, r => `${r.invoice} raised and queued for Tally. Loaded on ${r.vehicle} (${r.driver}).`)}>Dispatch & invoice</button>
         </>}
         {canMove && o.status === "DISPATCHED" && <DeliverButton id={o.id} number={o.number} onDone={onChanged} />}
         {o.status === "DISPATCHED" && <span className="sub">{o.vehicle}</span>}

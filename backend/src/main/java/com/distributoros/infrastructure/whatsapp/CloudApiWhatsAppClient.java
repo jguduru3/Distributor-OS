@@ -12,7 +12,10 @@ import java.util.Map;
 
 /** Meta WhatsApp Cloud API. Docs: POST /{phone-number-id}/messages, GET /{media-id}. */
 public class CloudApiWhatsAppClient implements WhatsAppClient {
+    /** WhatsApp's own limit for audio and images is 16 MB. */
+    static final int MAX_MEDIA_BYTES = 16 * 1024 * 1024;
     private final RestClient http;
+    private final RestClient media;
     private final String token;
     private final ObjectMapper json;
 
@@ -21,6 +24,10 @@ public class CloudApiWhatsAppClient implements WhatsAppClient {
         f.setConnectTimeout(5_000);
         f.setReadTimeout(15_000);
         this.http = RestClient.builder().baseUrl(cfg.apiBase()).requestFactory(f).build();
+        SimpleClientHttpRequestFactory mf = new SimpleClientHttpRequestFactory();
+        mf.setConnectTimeout(5_000);
+        mf.setReadTimeout(30_000);
+        this.media = RestClient.builder().requestFactory(mf).build();
         this.token = cfg.accessToken();
         this.json = json;
     }
@@ -72,9 +79,16 @@ public class CloudApiWhatsAppClient implements WhatsAppClient {
         String meta = http.get().uri("/{id}", mediaId).header("Authorization", "Bearer " + token)
                 .retrieve().body(String.class);
         try {
-            String url = json.readTree(meta).path("url").asText();
-            return RestClient.create().get().uri(java.net.URI.create(url))
-                    .header("Authorization", "Bearer " + token).retrieve().body(byte[].class);
+            java.net.URI url = java.net.URI.create(json.readTree(meta).path("url").asText());
+            if (!"https".equals(url.getScheme())) throw new IllegalStateException("Media URL is not https");
+            return media.get().uri(url).header("Authorization", "Bearer " + token).exchange((req, res) -> {
+                if (!res.getStatusCode().is2xxSuccessful()) throw new IllegalStateException("Media HTTP " + res.getStatusCode());
+                try (var in = res.getBody()) {
+                    byte[] data = in.readNBytes(MAX_MEDIA_BYTES + 1);
+                    if (data.length > MAX_MEDIA_BYTES) throw new IllegalStateException("Media larger than 16 MB");
+                    return data;
+                }
+            });
         } catch (Exception e) {
             throw new IllegalStateException("Media download failed", e);
         }

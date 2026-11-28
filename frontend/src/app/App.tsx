@@ -117,7 +117,8 @@ function Shell({ user, theme, setTheme, onSignOut }: { user: User; theme: Theme;
           <div className="sheet" role="dialog" aria-modal="true" aria-label="All modules">
             <div className="grabber" aria-hidden="true" />
             <div className="sheet-h"><b>All modules</b><button type="button" className="btn sm" onClick={() => setMore(false)}>Done</button></div>
-            <nav className="sheet-grid">{items.map(n => link(n))}</nav>
+            {/* close on any tap, including the module already open (no route change to close it) */}
+            <nav className="sheet-grid" onClick={e => { if ((e.target as HTMLElement).closest("a")) setMore(false); }}>{items.map(n => link(n))}</nav>
           </div>
         </div>
       )}

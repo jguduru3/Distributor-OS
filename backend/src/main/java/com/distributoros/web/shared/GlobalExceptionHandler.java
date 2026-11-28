@@ -82,7 +82,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> other(Exception e) {
+        // Spring MVC's own client errors (405, 406, 415, missing part, ResponseStatusException...) keep their status
+        if (e instanceof org.springframework.web.ErrorResponse er && er.getStatusCode().is4xxClientError()) {
+            HttpStatus s = HttpStatus.valueOf(er.getStatusCode().value());
+            return body(s, s.name(), s.getReasonPhrase());
+        }
         log.error("Unhandled error", e);
-        return body(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "Something went wrong");
+        var r = body(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL", "Something went wrong");
+        String rid = org.slf4j.MDC.get("rid");
+        if (rid != null) r.getBody().put("requestId", rid); // lets support find this error in the logs
+        return r;
     }
 }

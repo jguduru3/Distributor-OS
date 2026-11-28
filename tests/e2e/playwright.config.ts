@@ -8,8 +8,9 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"], ["html", { open: "never" }]],
   use: { baseURL: process.env.BASE_URL ?? "http://localhost:8080", trace: "retain-on-failure", screenshot: "only-on-failure" },
+  // PW_CHANNEL=msedge or chrome runs against an installed browser instead of Playwright's download
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone", use: { ...devices["Pixel 7"] }, testMatch: /smoke/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: process.env.PW_CHANNEL } },
+    { name: "phone", use: { ...devices["Pixel 7"], channel: process.env.PW_CHANNEL }, testMatch: /smoke/ },
   ],
 });

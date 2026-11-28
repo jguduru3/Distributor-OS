@@ -22,8 +22,11 @@ public class TallyController {
     private final AppProperties props;
     private final TallyPullService pull;
 
-    public TallyController(JdbcClient db, TallySyncService sync, AppProperties props, TallyPullService pull) {
-        this.db = db; this.sync = sync; this.props = props; this.pull = pull;
+    private final com.distributoros.application.tally.TallyAccess access;
+
+    public TallyController(JdbcClient db, TallySyncService sync, AppProperties props, TallyPullService pull,
+                           com.distributoros.application.tally.TallyAccess access) {
+        this.db = db; this.sync = sync; this.props = props; this.pull = pull; this.access = access;
     }
 
     public record Pull(boolean applyStock) {}
@@ -39,11 +42,12 @@ public class TallyController {
         m.put("mode", props.tally().mode());
         m.put("company", props.tally().company());
         m.put("autoSync", props.tally().autoSync());
+        m.put("connected", access.allowed(u.tenantId()));
         m.put("mapping", Map.of("salesLedger", props.tally().salesLedger(), "cgstLedger", props.tally().cgstLedger(),
                 "sgstLedger", props.tally().sgstLedger(), "bankLedger", props.tally().bankLedger()));
         m.put("queue", db.sql("""
                 SELECT id, voucher_type AS type, ref, party, amount, attempts, last_error AS "lastError", created_at AS "createdAt"
-                FROM tally_outbox WHERE tenant_id = :t AND status = 'PENDING' ORDER BY id
+                FROM tally_outbox WHERE tenant_id = :t AND status IN ('PENDING','POSTING') ORDER BY id
                 """).param("t", u.tenantId()).query().listOfRows());
         m.put("failed", db.sql("""
                 SELECT id, voucher_type AS type, ref, party, amount, attempts, last_error AS "lastError"

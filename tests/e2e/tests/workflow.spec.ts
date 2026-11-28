@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { login, nav, toast } from "./helpers";
+import { itemCell, login, nav, toast } from "./helpers";
 
 // The full demo story, in order, against the real stack (docker compose with demo data).
 test.describe.serial("WhatsApp to Tally", () => {
@@ -14,7 +14,7 @@ test.describe.serial("WhatsApp to Tally", () => {
     await login(page);
     await nav(page, "WhatsApp orders");
     await page.getByRole("listitem").filter({ hasText: "Mahalaxmi Electricals" }).click();
-    await expect(page.getByText("FR House Wire 1.5 sq mm")).toBeVisible();
+    await expect(itemCell(page, "FR House Wire 1.5 sq mm")).toBeVisible();
     await expect(page.getByText("Credit OK")).toBeVisible();
     await page.getByRole("button", { name: "Confirm & reply on WhatsApp" }).click();
     await expect(toast(page)).toContainText(/SO-\d+ confirmed/);
@@ -57,9 +57,9 @@ test.describe.serial("WhatsApp to Tally", () => {
     await login(page);
     await nav(page, "WhatsApp orders");
     await page.getByRole("listitem").filter({ hasText: "Mahalaxmi Electricals" }).click();
-    await page.getByLabel("Simulate a customer message").fill("16A MCB 50 pcs");
+    await page.getByLabel("Message", { exact: true }).fill("16A MCB 50 pcs");
     await page.getByRole("button", { name: "Send as customer" }).click();
-    await expect(page.getByText("MCB 16A SP C-curve")).toBeVisible();
+    await expect(itemCell(page, "MCB 16A SP C-curve")).toBeVisible();
   });
 
   test("pack, dispatch and deliver", async ({ page }) => {
@@ -96,7 +96,7 @@ test.describe.serial("WhatsApp to Tally", () => {
   test("inventory and customers edits", async ({ page }) => {
     await login(page);
     await nav(page, "Inventory");
-    await page.getByRole("row").filter({ hasText: "RC40" }).getByRole("button", { name: "Adjust stock" }).click();
+    await page.getByRole("row").filter({ hasText: "RC40" }).getByRole("button", { name: "Adjust", exact: true }).click();
     await page.getByLabel("Change in quantity").fill("50");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(toast(page)).toContainText("Stock updated");

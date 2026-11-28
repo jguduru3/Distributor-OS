@@ -42,7 +42,7 @@ class WebhookIT extends IntegrationTestBase {
         assertThat(send(body, sign(body)).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(send(body, sign(body)).getStatusCode()).isEqualTo(HttpStatus.OK); // retry from Meta
 
-        long conv = conversationFor(phone);
+        long conv = eventually(() -> conversationFor(phone)); // processed after the 200, off the request thread
         var messages = (java.util.List<?>) getMap(owner, "/api/inbox/" + conv).getBody().get("messages");
         assertThat(messages).hasSize(1);
         assertThat(messages.toString()).contains("चाहिए");

@@ -76,6 +76,20 @@ public class InboxService {
         return true;
     }
 
+    /**
+     * Salespeople only work their own customers' chats (and chats from unknown numbers), matching list().
+     * Other roles see every conversation in their tenant. Unknown or out-of-scope ids are "not found".
+     */
+    public void checkAccess(AuthUser u, long conversationId) {
+        boolean ok = db.sql("""
+                SELECT EXISTS (SELECT 1 FROM conversations cv LEFT JOIN customers c ON c.id = cv.customer_id
+                               WHERE cv.id = :id AND cv.tenant_id = :t
+                                 AND (:sales = false OR c.id IS NULL OR c.salesperson_id = :uid))
+                """).param("id", conversationId).param("t", u.tenantId()).param("sales", "SALES".equals(u.role()))
+                .param("uid", u.userId()).query(Boolean.class).single();
+        if (!ok) throw ApiException.notFound("Conversation");
+    }
+
     public List<Map<String, Object>> list(AuthUser u) {
         String spFilter = "SALES".equals(u.role()) ? " AND (c.salesperson_id = :uid OR c.id IS NULL)" : "";
         var stmt = db.sql("""

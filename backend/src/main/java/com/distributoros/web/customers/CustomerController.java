@@ -17,6 +17,8 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/customers")
+// delivery staff do not see credit limits or receivables; stricter method-level rules override this
+@PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','SALES')")
 public class CustomerController {
     private final JdbcClient db;
     private final Activity activity;

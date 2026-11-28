@@ -34,6 +34,7 @@ public class ProductController {
 
     /** Stock per item, all godowns combined or one godown. "free" excludes expired batches and reserved stock. */
     @GetMapping("/inventory")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','SALES')")
     public List<Map<String, Object>> inventory(@AuthenticationPrincipal AuthUser u, @RequestParam(required = false) Long godownId) {
         String g = godownId == null ? "" : " AND s.godown_id = :g";
         String freeExpr = godownId == null
@@ -66,6 +67,7 @@ public class ProductController {
 
     /** One item: stock in each godown and every batch. */
     @GetMapping("/inventory/{productId}")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','SALES')")
     public Map<String, Object> item(@AuthenticationPrincipal AuthUser u, @PathVariable long productId) {
         var p = db.sql("SELECT id, sku, name, unit, batch_tracked AS \"batchTracked\" FROM products WHERE id = :p AND tenant_id = :t")
                 .param("p", productId).param("t", u.tenantId()).query().listOfRows();
@@ -88,6 +90,7 @@ public class ProductController {
 
     /** Batches expiring within N days (and already expired) with on-hand stock and its value at list price. */
     @GetMapping("/inventory/expiring")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','SALES')")
     public List<Map<String, Object>> expiring(@AuthenticationPrincipal AuthUser u, @RequestParam(defaultValue = "90") int days) {
         return db.sql("""
                 SELECT b.id, p.sku, p.name, b.batch_no AS "batchNo", b.expiry_date AS "expiryDate", g.name AS godown,
@@ -177,7 +180,7 @@ public class ProductController {
             String batchNo = in.batchNo();
             LocalDate exp = in.expiryDate();
             if (in.batchId() != null) {
-                var b = stock.batch(in.batchId());
+                var b = stock.batch(u.tenantId(), id, in.batchId());
                 batchNo = (String) b.get("batch_no");
                 exp = ((java.sql.Date) b.get("expiry_date")).toLocalDate();
             }
@@ -195,6 +198,7 @@ public class ProductController {
     // ---------- godowns and transfers ----------
 
     @GetMapping("/godowns")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','SALES')")
     public List<Map<String, Object>> godowns(@AuthenticationPrincipal AuthUser u) {
         return db.sql("""
                 SELECT g.id, g.code, g.name, g.address, g.is_default AS "isDefault",
@@ -244,7 +248,7 @@ public class ProductController {
             LocalDate exp = null, mfg = null;
             BigDecimal mrp = null;
             if (l.batchId() != null) {
-                var b = stock.batch(l.batchId());
+                var b = stock.batch(u.tenantId(), l.productId(), l.batchId());
                 batchNo = (String) b.get("batch_no");
                 exp = ((java.sql.Date) b.get("expiry_date")).toLocalDate();
                 mfg = b.get("mfg_date") == null ? null : ((java.sql.Date) b.get("mfg_date")).toLocalDate();

@@ -3,6 +3,7 @@ package com.distributoros.web.dashboard;
 import com.distributoros.application.shared.AuthUser;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,6 +26,7 @@ public class DashboardController {
     }
 
     @GetMapping("/api/dashboard")
+    @PreAuthorize("hasAnyRole('OWNER','ACCOUNTANT','SALES')")
     public Map<String, Object> dashboard(@AuthenticationPrincipal AuthUser u) {
         long t = u.tenantId();
         Map<String, Object> d = new LinkedHashMap<>();
@@ -46,7 +48,7 @@ public class DashboardController {
                   (SELECT COALESCE(sum(total),0) FROM sales_orders WHERE tenant_id = :t AND status <> 'CANCELLED'
                      AND created_at >= date_trunc('month', now())) AS "salesMtd",
                   (SELECT count(*) FROM conversations WHERE tenant_id = :t AND status = 'NEW') AS "newMessages",
-                  (SELECT count(*) FROM tally_outbox WHERE tenant_id = :t AND status = 'PENDING') AS "tallyPending"
+                  (SELECT count(*) FROM tally_outbox WHERE tenant_id = :t AND status IN ('PENDING','POSTING')) AS "tallyPending"
                 """, t));
         d.put("lowStock", many("""
                 SELECT sku, name, free, "reorderLevel" FROM (

@@ -171,8 +171,12 @@ public class StockService {
         if (n == 0) throw ApiException.conflict("STOCK_BELOW_RESERVED", "Stock cannot go below what is reserved for open orders");
     }
 
-    public Map<String, Object> batch(long batchId) {
-        return db.sql("SELECT batch_no, expiry_date, mfg_date, mrp FROM stock_batches WHERE id = :b").param("b", batchId)
+    /** A batch of this tenant's item; ids from another tenant or another item are "not found". */
+    public Map<String, Object> batch(long tenantId, long productId, long batchId) {
+        return db.sql("""
+                SELECT batch_no, expiry_date, mfg_date, mrp FROM stock_batches
+                WHERE id = :b AND tenant_id = :t AND product_id = :p
+                """).param("b", batchId).param("t", tenantId).param("p", productId)
                 .query().listOfRows().stream().findFirst().orElseThrow(() -> ApiException.notFound("Batch"));
     }
 }

@@ -36,9 +36,10 @@ public class InboxController {
     /** Re-runs transcription / photo reading on a stored voice note or image (e.g. after enabling Azure AI). */
     @PostMapping("/messages/{messageId}/read")
     public Map<String, Object> readMedia(@AuthenticationPrincipal AuthUser u, @PathVariable long messageId) {
-        var rows = db.sql("SELECT kind, media_blob FROM messages WHERE id = :m AND tenant_id = :t AND direction = 'IN'")
+        var rows = db.sql("SELECT kind, media_blob, conversation_id FROM messages WHERE id = :m AND tenant_id = :t AND direction = 'IN'")
                 .param("m", messageId).param("t", u.tenantId()).query().listOfRows();
         if (rows.isEmpty() || rows.get(0).get("media_blob") == null) throw ApiException.notFound("Voice note or photo");
+        inbox.checkAccess(u, ((Number) rows.get(0).get("conversation_id")).longValue());
         String kind = (String) rows.get(0).get("kind");
         if ("VOICE".equals(kind) ? !reader.canTranscribe() : !reader.canRead()) {
             throw ApiException.conflict("AI_OFF", "VOICE".equals(kind)
@@ -63,11 +64,15 @@ public class InboxController {
     public List<Map<String, Object>> list(@AuthenticationPrincipal AuthUser u) { return inbox.list(u); }
 
     @GetMapping("/{id}")
-    public Map<String, Object> get(@AuthenticationPrincipal AuthUser u, @PathVariable long id) { return inbox.get(u, id); }
+    public Map<String, Object> get(@AuthenticationPrincipal AuthUser u, @PathVariable long id) {
+        inbox.checkAccess(u, id);
+        return inbox.get(u, id);
+    }
 
     @GetMapping("/{id}/draft")
     public Map<String, Object> draft(@AuthenticationPrincipal AuthUser u, @PathVariable long id,
                                      @RequestParam(required = false) Long godownId) {
+        inbox.checkAccess(u, id);
         return inbox.draft(u, id, null, godownId);
     }
 
@@ -77,6 +82,7 @@ public class InboxController {
     @PostMapping("/{id}/confirm")
     public OrderService.CreatedOrder confirm(@AuthenticationPrincipal AuthUser u, @PathVariable long id,
                                              @Valid @RequestBody Confirm in) {
+        inbox.checkAccess(u, id);
         return orders.confirmFromConversation(u, id,
                 in.lines().stream().map(l -> new OrderService.LineRequest(l.productId(), l.qty())).toList(),
                 in.overrideCredit(), in.godownId());
@@ -84,6 +90,7 @@ public class InboxController {
 
     @PostMapping("/{id}/ignore")
     public Map<String, Object> ignore(@AuthenticationPrincipal AuthUser u, @PathVariable long id) {
+        inbox.checkAccess(u, id);
         int n = db.sql("UPDATE conversations SET status = 'IGNORED' WHERE id = :id AND tenant_id = :t AND status = 'NEW'")
                 .param("id", id).param("t", u.tenantId()).update();
         if (n == 0) throw ApiException.conflict("ALREADY_HANDLED", "This message was already handled");
@@ -95,6 +102,7 @@ public class InboxController {
     @PostMapping("/{id}/reply")
     @org.springframework.transaction.annotation.Transactional
     public Map<String, Object> reply(@AuthenticationPrincipal AuthUser u, @PathVariable long id, @Valid @RequestBody Reply in) {
+        inbox.checkAccess(u, id);
         Map<String, Object> c = inbox.get(u, id);
         orders.sendMessage(u.tenantId(), id, (String) c.get("phone"), in.body());
         return Map.of("ok", true);

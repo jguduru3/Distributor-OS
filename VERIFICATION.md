@@ -58,9 +58,7 @@ A second demo business, **Sai Medico Distributors** (`owner@pharma.demo.in`), sh
 | Tally behind office NAT | `TALLY_MODE=http` needs the Tally PC reachable (VPN or a small relay) |
 | Map view | Routes open in Google Maps; there is no map drawn inside the app (the page security policy blocks outside map tiles) |
 
-## Still unverified
+## Verification status
 
-The Java backend has not been compiled, because Maven Central is blocked in the build workspace. The SQL (179 statements
-plus 16 assembled variants), parser, Tally XML and master parsing, concurrency logic (7 pgbench races) and frontend
-(40 tests, real-browser render) were all run. The first CI run compiles and runs the 29 backend tests, 21 Playwright
-tests and 8 k6 load tests.
+Updated 28 Nov 2026: the backend now compiles and runs. All 44 backend tests, 40 frontend tests and 21 Playwright
+end-to-end tests pass against a live stack. See `TEST-REPORT.md` for results, fixes and what is still open.

@@ -41,12 +41,29 @@ management:
     health:
       probes:
         enabled: true
+      show-details: never
+      group:
+        # a replica that cannot reach the database is taken out of rotation instead of serving 500s
+        readiness:
+          include: readinessState,db
+  info:
+    env:
+      enabled: false
+
+logging:
+  pattern:
+    # request id (X-Request-Id, set by RequestIdFilter) and tenant on every line
+    level: "%5p [rid=%X{rid:-} t=%X{tid:-}]"
 
 springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
   swagger-ui:
-    enabled: ${SWAGGER_ENABLED:true}
+    enabled: ${SWAGGER_ENABLED:false}
 
 app:
+  # production | demo | dev. "production" refuses to start with development defaults (ProductionSafetyCheck)
+  env: ${APP_ENV:dev}
   jwt:
     secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
     ttl-hours: ${JWT_TTL_HOURS:12}
@@ -73,6 +90,8 @@ app:
     sgst-ledger: ${TALLY_SGST_LEDGER:SGST 9%}
     bank-ledger: ${TALLY_BANK_LEDGER:HDFC Bank}
     auto-sync: ${TALLY_AUTO_SYNC:false}
+    # tenants allowed to use the live (http) Tally connection; see TallyAccess
+    tenant-ids: ${TALLY_TENANT_IDS:}
     purchase-ledger: ${TALLY_PURCHASE_LEDGER:Purchase @18% GST (Local)}
     input-cgst-ledger: ${TALLY_INPUT_CGST_LEDGER:Input CGST 9%}
     input-sgst-ledger: ${TALLY_INPUT_SGST_LEDGER:Input SGST 9%}
@@ -90,6 +109,6 @@ app:
     speech-language: ${AZURE_SPEECH_LANGUAGE:hi-IN}
     vision-endpoint: ${AZURE_VISION_ENDPOINT:}
     vision-key: ${AZURE_VISION_KEY:}
-  simulate-enabled: ${SIMULATE_ENABLED:true}
+  simulate-enabled: ${SIMULATE_ENABLED:false}
   signup-enabled: ${SIGNUP_ENABLED:false}
   login-rate-limit-per5min: ${LOGIN_RATE_LIMIT:10}

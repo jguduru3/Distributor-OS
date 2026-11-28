@@ -98,6 +98,11 @@ class OrderFlowIT extends IntegrationTestBase {
         assertThat(held.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(held.getBody().get("code")).isEqualTo("CREDIT_HOLD");
 
+        // Amit's own customer, so the refusal below is about the override, not about whose chat it is
+        long amit = getList(owner, "/api/users").getBody().stream().filter(x -> "amit@demo.in".equals(x.get("email")))
+                .map(x -> id(x.get("id"))).findFirst().orElseThrow();
+        rest.exchange("/api/customers/" + c.get("customerId"), HttpMethod.PUT,
+                new HttpEntity<>(Map.of("name", "Held Retailer " + phone, "salespersonId", amit), auth(owner)), MAP);
         String sales = login("amit@demo.in");
         var notAllowed = post(sales, "/api/inbox/" + conv + "/confirm", Map.of("lines", body.get("lines"), "overrideCredit", true));
         assertThat(notAllowed.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -126,8 +131,7 @@ class OrderFlowIT extends IntegrationTestBase {
                 .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         var bad = post(owner, "/api/orders", Map.of("customerId", 1, "source", "PHONE", "lines", List.of(Map.of("productId", 1, "qty", 0))));
         assertThat(bad.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        var badStatus = getList(owner, "/api/orders?status=DROP%20TABLE");
-        assertThat(badStatus.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(getStatus(owner, "/api/orders?status=DROP%20TABLE")).isEqualTo(HttpStatus.BAD_REQUEST);
         String driver = login("raju@demo.in");
         assertThat(post(driver, "/api/payments", Map.of("customerId", 1, "amount", 1, "mode", "UPI")).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);

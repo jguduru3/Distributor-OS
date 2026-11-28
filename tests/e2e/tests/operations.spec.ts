@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { login, nav, toast } from "./helpers";
+import { itemCell, login, nav, toast } from "./helpers";
 
 test.describe.serial("Pharma, purchases, godowns, GPS, signup", () => {
   test("pharma: expired licence blocks prescription items", async ({ page }) => {
     await login(page, "owner@pharma.demo.in");
     await nav(page, "WhatsApp orders");
     await page.getByRole("listitem").filter({ hasText: "Lifeline Chemists" }).click();
-    await expect(page.getByText("Paracetamol 650 mg (strip of 15)")).toBeVisible();
-    await page.getByLabel("Simulate a customer message").fill("Amox 500 x 10");
+    await expect(itemCell(page, "Paracetamol 650 mg (strip of 15)")).toBeVisible();
+    await page.getByLabel("Message", { exact: true }).fill("Amox 500 x 10");
     await page.getByRole("button", { name: "Send as customer" }).click();
     await expect(page.getByText(/Drug licence .* expired/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Confirm & reply on WhatsApp" })).toBeDisabled();
@@ -46,10 +46,10 @@ test.describe.serial("Pharma, purchases, godowns, GPS, signup", () => {
     await login(page);
     await nav(page, "Inventory");
     await page.getByRole("button", { name: "Transfer stock" }).click();
-    await page.getByLabel("To").selectOption({ label: "Chakan branch" });
+    await page.getByRole("combobox", { name: /^To/ }).selectOption({ label: "Chakan branch" });
     await page.getByLabel("Item").selectOption({ label: "W15 · FR House Wire 1.5 sq mm" });
     await page.getByLabel("Quantity").fill("3");
-    await page.getByRole("button", { name: "Transfer" }).click();
+    await page.getByRole("button", { name: "Transfer", exact: true }).click();
     await expect(toast(page)).toContainText(/TRF-\d+ done/);
   });
 
