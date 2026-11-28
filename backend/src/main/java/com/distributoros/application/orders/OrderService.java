@@ -38,9 +38,13 @@ public class OrderService {
     private final AppProperties props;
     private final StockService stock;
 
+    private final com.distributoros.application.tally.TallySettings tallySettings;
+
     public OrderService(JdbcClient db, PricingService pricing, CreditService credit, DocNumbers numbers,
                         Activity activity, ApplicationEventPublisher events, BlobStorage blobs, AppProperties props,
-                        StockService stock) {
+                        StockService stock,
+            com.distributoros.application.tally.TallySettings tallySettings) {
+        this.tallySettings = tallySettings;
         this.db = db; this.pricing = pricing; this.credit = credit; this.numbers = numbers;
         this.activity = activity; this.events = events; this.blobs = blobs; this.props = props; this.stock = stock;
     }
@@ -248,7 +252,7 @@ public class OrderService {
                 """).param("t", u.tenantId()).param("n", invNo).param("c", customerId).param("o", id).param("a", total).update();
         String invRef = "INV-" + invNo;
         String party = (String) o.get("customer");
-        AppProperties.Tally tc = props.tally();
+        AppProperties.Tally tc = tallySettings.forTenant(u.tenantId());
         String xml = TallyXml.sales(tc.company(), LocalDate.now(), invRef, party, tc.salesLedger(), tc.cgstLedger(),
                 tc.sgstLedger(), Money.of(o.get("subtotal")), Money.of(o.get("tax")));
         db.sql("""

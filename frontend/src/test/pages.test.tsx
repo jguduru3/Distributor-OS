@@ -338,6 +338,30 @@ describe("remaining features: godowns, batches, purchases, licences, GPS, signup
     expect(await screen.findByText("Pulled: 4 items (2 new)")).toBeInTheDocument();
   });
 
+  it("owner connects this business's own Tally", async () => {
+    let body: Record<string, string> | undefined;
+    renderAt("/tally", {
+      "GET /api/tally": { ...F.tally, mode: "http", connected: false },
+      "GET /api/tally/settings": { settings: { url: null, bankLedger: null }, defaults: { bankLedger: "HDFC Bank", company: "" }, sharedConnection: false },
+      "PUT /api/tally/settings": (b: unknown) => { body = b as Record<string, string>; return { json: { ok: true, connected: true } }; },
+    });
+    const u = userEvent.setup();
+    expect(await screen.findByText(/Tally is not connected for this business/)).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Edit connection" }));
+    expect(await screen.findByLabelText(/Receipts go to/)).toHaveAttribute("placeholder", "HDFC Bank");
+    await u.type(screen.getByLabelText("Tally address"), "https://tally.shreedatta.in:9000");
+    await u.type(screen.getByLabelText(/Receipts go to/), "ICICI Current A/c");
+    await u.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(body).toMatchObject({ url: "https://tally.shreedatta.in:9000", bankLedger: "ICICI Current A/c" }));
+    expect(await screen.findByText("Tally connection saved")).toBeInTheDocument();
+  });
+
+  it("accountant sees the Tally connection but cannot edit it", async () => {
+    renderAt("/tally", { "GET /api/tally": { ...F.tally, connected: true } }, "ACCOUNTANT");
+    expect(await screen.findByText("Tally connection")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit connection" })).toBeNull();
+  });
+
   it("new business signs up when signup is open", async () => {
     setToken(null);
     let body: unknown;

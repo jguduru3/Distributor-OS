@@ -44,7 +44,10 @@ public class IntegrationConfig {
     }
 
     @Bean
-    TallyClient tallyClient(AppProperties props) {
-        return props.tally().isHttp() ? new HttpTallyClient(props.tally().url()) : new MockTallyClient();
+    TallyClient tallyClient(AppProperties props,
+                            @org.springframework.beans.factory.annotation.Value("${app.tally.allow-private-networks:false}") boolean allowPrivate) {
+        return props.tally().isHttp()
+                ? new HttpTallyClient(new com.distributoros.infrastructure.tally.TallyUrlPolicy(allowPrivate))
+                : new MockTallyClient();
     }
 }

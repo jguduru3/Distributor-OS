@@ -27,8 +27,12 @@ public class PurchaseService {
     private final AppProperties props;
     private final ApplicationEventPublisher events;
 
+    private final com.distributoros.application.tally.TallySettings tallySettings;
+
     public PurchaseService(JdbcClient db, DocNumbers numbers, StockService stock, Activity activity, AppProperties props,
-                           ApplicationEventPublisher events) {
+                           ApplicationEventPublisher events,
+            com.distributoros.application.tally.TallySettings tallySettings) {
+        this.tallySettings = tallySettings;
         this.db = db; this.numbers = numbers; this.stock = stock; this.activity = activity; this.props = props; this.events = events;
     }
 
@@ -149,7 +153,7 @@ public class PurchaseService {
         String newStatus = stillOpen == 0 ? "RECEIVED" : "PARTIAL";
         db.sql("UPDATE purchase_orders SET status = :s WHERE id = :id").param("s", newStatus).param("id", id).update();
         String ref = "GRN-" + grnNo;
-        AppProperties.Tally tc = props.tally();
+        AppProperties.Tally tc = tallySettings.forTenant(u.tenantId());
         db.sql("""
                 INSERT INTO tally_outbox (tenant_id, voucher_type, ref, party, amount, payload)
                 VALUES (:t, 'PURCHASE', :r, :p, :a, :x)

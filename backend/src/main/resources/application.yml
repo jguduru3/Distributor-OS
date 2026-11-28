@@ -92,6 +92,8 @@ app:
     auto-sync: ${TALLY_AUTO_SYNC:false}
     # tenants allowed to use the live (http) Tally connection; see TallyAccess
     tenant-ids: ${TALLY_TENANT_IDS:}
+    # allow Tally addresses in private ranges (a Tally PC reached over a VPN); loopback and metadata are always blocked
+    allow-private-networks: ${TALLY_ALLOW_PRIVATE_NETWORKS:false}
     purchase-ledger: ${TALLY_PURCHASE_LEDGER:Purchase @18% GST (Local)}
     input-cgst-ledger: ${TALLY_INPUT_CGST_LEDGER:Input CGST 9%}
     input-sgst-ledger: ${TALLY_INPUT_SGST_LEDGER:Input SGST 9%}

@@ -34,9 +34,11 @@ public class TallyPullService {
     private final AppProperties props;
 
     private final TallyAccess access;
+    private final TallySettings settings;
 
     public TallyPullService(JdbcClient db, TallyClient tally, StockService stock, Activity activity, AppProperties props,
-                            TallyAccess access) {
+                            TallyAccess access, TallySettings settings) {
+        this.settings = settings;
         this.db = db; this.tally = tally; this.stock = stock; this.activity = activity; this.props = props;
         this.access = access;
     }
@@ -47,8 +49,9 @@ public class TallyPullService {
         List<TallyMasters.StockItem> items;
         List<TallyMasters.Ledger> ledgers;
         try {
-            items = TallyMasters.stockItems(tally.export(TallyMasters.stockItemsRequest(props.tally().company())));
-            ledgers = TallyMasters.ledgers(tally.export(TallyMasters.ledgersRequest(props.tally().company())));
+            var tc = settings.forTenant(tenantId);
+            items = TallyMasters.stockItems(tally.export(tc.url(), TallyMasters.stockItemsRequest(tc.company())));
+            ledgers = TallyMasters.ledgers(tally.export(tc.url(), TallyMasters.ledgersRequest(tc.company())));
         } catch (Exception e) {
             log.warn("Tally pull failed for tenant {}", tenantId, e); // details (hosts, ports) stay in the logs
             throw new ApiException(HttpStatus.BAD_GATEWAY, "TALLY_UNREACHABLE", "Could not read from Tally. Check that Tally is open and reachable, then try again.");
@@ -90,7 +93,7 @@ public class TallyPullService {
             }
         }
         int custMatched = 0, custCreated = 0, custSkipped = 0;
-        String debtors = props.tally().debtorsGroup();
+        String debtors = settings.forTenant(tenantId).debtorsGroup();
         Long tier = db.sql("SELECT id FROM price_tiers WHERE tenant_id = :t ORDER BY discount_pct, code LIMIT 1")
                 .param("t", tenantId).query(Long.class).optional().orElse(null);
         for (TallyMasters.Ledger l : ledgers) {

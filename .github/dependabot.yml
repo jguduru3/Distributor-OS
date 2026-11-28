@@ -3,22 +3,46 @@ updates:
   - package-ecosystem: maven
     directory: /backend
     schedule: { interval: weekly }
+    ignore:
+      # major upgrades are planned changes, not weekly PRs
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
     groups:
       spring: { patterns: ["org.springframework*"] }
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
+    ignore:
+      # major upgrades are planned changes, not weekly PRs
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
   - package-ecosystem: npm
     directory: /tests/e2e
     schedule: { interval: monthly }
+    ignore:
+      # major upgrades are planned changes, not weekly PRs
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # major upgrades are planned changes, not weekly PRs
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /backend
     schedule: { interval: monthly }
+    ignore:
+      # major upgrades are planned changes, not weekly PRs
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /frontend
     schedule: { interval: monthly }
+    ignore:
+      # major upgrades are planned changes, not weekly PRs
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

@@ -29,11 +29,12 @@ public class TallySyncService {
     private final Activity activity;
     private final AppProperties props;
     private final TallyAccess access;
+    private final TallySettings settings;
 
     public TallySyncService(JdbcClient db, TallyClient tally, DocNumbers numbers, Activity activity, AppProperties props,
-                            TallyAccess access) {
+                            TallyAccess access, TallySettings settings) {
         this.db = db; this.tally = tally; this.numbers = numbers; this.activity = activity; this.props = props;
-        this.access = access;
+        this.access = access; this.settings = settings;
     }
 
     public record Result(int posted, int failed) {}
@@ -48,8 +49,9 @@ public class TallySyncService {
                 RETURNING id, voucher_type, payload, attempts
                 """).param("t", tenantId).param("n", BATCH).query().listOfRows();
         int posted = 0, failed = 0;
+        String url = settings.forTenant(tenantId).url();
         for (Map<String, Object> row : batch.stream().sorted((a, b) -> Long.compare(id(a), id(b))).toList()) {
-            if (post(tenantId, row)) posted++; else failed++;
+            if (post(tenantId, url, row)) posted++; else failed++;
         }
         if (posted + failed > 0) {
             activity.log(tenantId, userId, "TALLY_SYNC",
@@ -61,7 +63,7 @@ public class TallySyncService {
 
     private static long id(Map<String, Object> row) { return ((Number) row.get("id")).longValue(); }
 
-    private boolean post(long tenantId, Map<String, Object> row) {
+    private boolean post(long tenantId, String url, Map<String, Object> row) {
         long id = id(row);
         String prefix = switch (String.valueOf(row.get("voucher_type"))) {
             case "SALES" -> "SL/";
@@ -69,7 +71,7 @@ public class TallySyncService {
             default -> "RC/";
         };
         try {
-            String vch = tally.post((String) row.get("payload"), prefix + numbers.next(tenantId, "VCH"));
+            String vch = tally.post(url, (String) row.get("payload"), prefix + numbers.next(tenantId, "VCH"));
             db.sql("""
                     UPDATE tally_outbox SET status = 'POSTED', tally_voucher_no = :v, posted_at = now(), attempts = attempts + 1,
                            last_error = NULL, locked_until = NULL

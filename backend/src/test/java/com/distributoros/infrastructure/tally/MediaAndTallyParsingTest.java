@@ -13,11 +13,11 @@ class MediaAndTallyParsingTest {
 
     @Test void tallyMastersFromMock() throws Exception {
         var m = new MockTallyClient();
-        var items = TallyMasters.stockItems(m.export(TallyMasters.stockItemsRequest("Co")));
+        var items = TallyMasters.stockItems(m.export(null, TallyMasters.stockItemsRequest("Co")));
         assertThat(items).extracting(TallyMasters.StockItem::name).contains("FR House Wire 1.5 sq mm", "Isolator 63A 4P");
         assertThat(items.get(0).closingQty()).isEqualByComparingTo("335");
         assertThat(items.get(2).rate()).isEqualByComparingTo("1240");
-        var ledgers = TallyMasters.ledgers(m.export(TallyMasters.ledgersRequest("Co")));
+        var ledgers = TallyMasters.ledgers(m.export(null, TallyMasters.ledgersRequest("Co")));
         assertThat(TallyMasters.phone(ledgers.get(1).mobile())).isEqualTo("919823055555");
         assertThat(TallyMasters.phone("")).isNull();
     }

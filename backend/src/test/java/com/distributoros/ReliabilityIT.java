@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -124,12 +125,12 @@ class ReliabilityIT extends IntegrationTestBase {
                     """).param("t", t).param("r", "RC-" + i).update();
         }
         // slow Tally: each post takes a while, two syncs race for the same queue
-        doAnswer(inv -> { Thread.sleep(20); return inv.callRealMethod(); }).when(tally).post(anyString(), anyString());
+        doAnswer(inv -> { Thread.sleep(20); return inv.callRealMethod(); }).when(tally).post(any(), anyString(), anyString());
         var a = CompletableFuture.supplyAsync(() -> tallySync.sync(t, null));
         var b = CompletableFuture.supplyAsync(() -> tallySync.sync(t, null));
         int posted = a.get().posted() + b.get().posted();
         assertThat(posted).isEqualTo(30);
-        verify(tally, times(30)).post(anyString(), anyString());
+        verify(tally, times(30)).post(any(), anyString(), anyString());
         assertThat(db.sql("SELECT count(*) FROM tally_outbox WHERE tenant_id = :t AND status = 'POSTED'").param("t", t)
                 .query(Integer.class).single()).isEqualTo(30);
 

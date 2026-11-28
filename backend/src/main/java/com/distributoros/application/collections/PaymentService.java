@@ -28,8 +28,12 @@ public class PaymentService {
     private final AppProperties props;
     private final OrderService orders;
 
+    private final com.distributoros.application.tally.TallySettings tallySettings;
+
     public PaymentService(JdbcClient db, CreditService credit, DocNumbers numbers, Activity activity,
-                          AppProperties props, OrderService orders) {
+                          AppProperties props, OrderService orders,
+            com.distributoros.application.tally.TallySettings tallySettings) {
+        this.tallySettings = tallySettings;
         this.db = db; this.credit = credit; this.numbers = numbers; this.activity = activity;
         this.props = props; this.orders = orders;
     }
@@ -86,7 +90,8 @@ public class PaymentService {
                 INSERT INTO tally_outbox (tenant_id, voucher_type, ref, party, amount, payload)
                 VALUES (:t, 'RECEIPT', :r, :p, :a, :x)
                 """).param("t", u.tenantId()).param("r", ref).param("p", party).param("a", amount)
-                .param("x", TallyXml.receipt(props.tally().company(), LocalDate.now(), ref, party, props.tally().bankLedger(),
+                .param("x", TallyXml.receipt(tallySettings.forTenant(u.tenantId()).company(), LocalDate.now(), ref, party,
+                        tallySettings.forTenant(u.tenantId()).bankLedger(),
                         amount, narration)).update();
         activity.log(u.tenantId(), u.userId(), "PAYMENT_RECEIVED",
                 "Rs " + amount.toPlainString() + " received from " + party + " by " + mode, "payment", paymentId);

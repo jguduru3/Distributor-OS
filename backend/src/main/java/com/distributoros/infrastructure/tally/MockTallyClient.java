@@ -5,12 +5,26 @@ import com.distributoros.application.port.TallyClient;
 /** Stands in for TallyPrime: accepts every voucher and answers exports with a small realistic sample. */
 public class MockTallyClient implements TallyClient {
     @Override
-    public String post(String xmlEnvelope, String fallbackNumber) {
+    public String post(String url, String xmlEnvelope, String fallbackNumber) {
         return fallbackNumber;
     }
 
     @Override
-    public String export(String xmlRequest) {
+    public void checkUrl(String url) {
+        // mock mode never calls the address, so only the form is checked (no DNS)
+        java.net.URI u;
+        try {
+            u = java.net.URI.create(url == null ? "" : url.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("That is not a valid web address");
+        }
+        if (!"http".equalsIgnoreCase(u.getScheme()) && !"https".equalsIgnoreCase(u.getScheme()) || u.getHost() == null) {
+            throw new IllegalArgumentException("The Tally address must look like https://tally.example.com:9000");
+        }
+    }
+
+    @Override
+    public String export(String url, String xmlRequest) {
         if (xmlRequest.contains("<TYPE>Ledger</TYPE>")) {
             return """
                     <ENVELOPE><BODY><DATA><COLLECTION>
