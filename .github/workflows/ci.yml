@@ -30,7 +30,7 @@ jobs:
       - name: Unit, integration and concurrency tests (Postgres 16)
         working-directory: backend
         run: mvn -B verify
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: backend-test-reports, path: backend/target/surefire-reports }
 
@@ -90,6 +90,6 @@ jobs:
       - name: Stack logs
         if: failure()
         run: docker compose logs --no-color api | tail -300
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: playwright-report, path: tests/e2e/playwright-report }
