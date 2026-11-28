@@ -38,10 +38,10 @@ jobs:
         run: for f in backend/src/main/resources/db/migration/*.sql backend/src/main/resources/db/demo/*.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f"; done
       - name: PREPARE every SQL statement in the Java code
         run: |
-          python3 tools/check_sql.py backend/src/main/java "postgresql://postgres:postgres@localhost/dos"
-          python3 tools/check_dynamic_sql.py backend/src/main/java "postgresql://postgres:postgres@localhost/dos"
+          python3 scripts/check_sql.py backend/src/main/java "postgresql://postgres:postgres@localhost/dos"
+          python3 scripts/check_dynamic_sql.py backend/src/main/java "postgresql://postgres:postgres@localhost/dos"
       - name: Concurrency stress on stock, numbering and payments (pgbench)
-        run: bash load-tests/pgbench/run.sh
+        run: bash tests/load/pgbench/run.sh
 
   frontend:
     runs-on: ubuntu-latest
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Playwright end-to-end tests
-        working-directory: e2e
+        working-directory: tests/e2e
         run: |
           npm ci
           npx playwright install --with-deps chromium
@@ -73,7 +73,7 @@ jobs:
       - uses: grafana/setup-k6-action@v1
       - name: Stress test every endpoint
         run: |
-          for s in load-tests/k6/*.js; do
+          for s in tests/load/k6/*.js; do
             echo "::group::$s"; k6 run -e BASE_URL=http://localhost:8080 "$s"; echo "::endgroup::"
           done
       - name: Stack logs
@@ -81,4 +81,4 @@ jobs:
         run: docker compose logs --no-color api | tail -300
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: playwright-report, path: e2e/playwright-report }
+        with: { name: playwright-report, path: tests/e2e/playwright-report }

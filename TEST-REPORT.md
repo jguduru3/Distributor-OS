@@ -9,7 +9,7 @@ run. Everything else is written and wired into CI (`.github/workflows/ci.yml`) t
 | Area | What ran | Result |
 | --- | --- | --- |
 | Database schema + demo seed | Flyway SQL applied to Postgres 16 (schema, tenant, 200 historic orders) | Pass |
-| Every SQL statement in the backend | `tools/check_sql.py`: 179 statements PREPAREd; `tools/check_dynamic_sql.py`: 16 assembled variants (godown filters, shared stock fragment) | 195/195 pass |
+| Every SQL statement in the backend | `scripts/check_sql.py`: 179 statements PREPAREd; `scripts/check_dynamic_sql.py`: 16 assembled variants (godown filters, shared stock fragment) | 195/195 pass |
 | WhatsApp order parser | Compiled with `javac`, 10 real retailer messages incl. Hindi and voice-note text, 5,000 fuzz inputs | Pass, after fixing a bug (below) |
 | Tally XML | Compiled, parsed as XML, debit/credit totals balance, escaping of `& < > ' "` and control chars | Pass |
 | Stock reservation race | pgbench, 50 clients × 200 orders on the same scarce SKU | No oversell; reserved = sum of takes |

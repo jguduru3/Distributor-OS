@@ -4,14 +4,26 @@ Wholesale distribution operating system: WhatsApp order capture (text, voice not
 across godowns with batch/expiry, customer pricing, credit limits and drug licences, purchases and goods receipt,
 collections, live field and delivery tracking, and two-way Tally integration.
 
+## Repository layout
+
+```
+distributoros/
+├── backend/            Spring Boot API (Java 21) - clean architecture, see backend/README.md
+├── frontend/           React web app (TypeScript, Vite) - feature folders, see frontend/README.md
+├── infra/              Azure Bicep: Container Apps, PostgreSQL Flexible Server, Blob Storage, ACR, Log Analytics
+├── tests/
+│   ├── e2e/            Playwright end-to-end suite (desktop and phone)
+│   └── load/           k6 stress test per module, pgbench concurrency checks
+├── scripts/            SQL verification tools used by CI
+├── docs/               Client walkthrough, demo guide, UI previews
+├── .github/workflows/  CI (tests, SQL checks, E2E, load) and deploy to Azure (OIDC)
+└── docker-compose.yml  Full stack locally: Postgres, Azurite, API, web
+```
+
 | Part | Stack |
 | --- | --- |
 | `backend/` | Spring Boot 3.3, Java 21, Spring JDBC, Flyway, Postgres 16, JWT auth with roles |
 | `frontend/` | React 18 + TypeScript + Vite, served by nginx, which also proxies `/api` |
-| `infra/` | Bicep for Azure Container Apps, PostgreSQL Flexible Server, Blob Storage, ACR, Log Analytics |
-| `.github/workflows/` | CI (tests, SQL checks, E2E, load tests) and deploy to Azure (OIDC) |
-| `e2e/` | Playwright end-to-end suite (desktop and phone) |
-| `load-tests/` | k6 stress test per module, pgbench concurrency checks |
 
 ## Run locally
 
@@ -102,10 +114,10 @@ reached through the app's managed identity.
 ```bash
 cd backend && mvn verify            # unit + Testcontainers integration + concurrency tests (needs Docker)
 cd frontend && npm test             # 40 component and logic tests
-bash load-tests/pgbench/run.sh      # DB concurrency invariants (needs a migrated + seeded "dos" database)
-python3 tools/check_sql.py backend/src/main/java postgresql://...           # PREPAREs every SQL statement
-python3 tools/check_dynamic_sql.py backend/src/main/java postgresql://...   # and every assembled variant
-docker compose up -d --wait && (cd e2e && npm ci && npx playwright test) && for s in load-tests/k6/*.js; do k6 run $s; done
+bash tests/load/pgbench/run.sh      # DB concurrency invariants (needs a migrated + seeded "dos" database)
+python3 scripts/check_sql.py backend/src/main/java postgresql://...           # PREPAREs every SQL statement
+python3 scripts/check_dynamic_sql.py backend/src/main/java postgresql://...   # and every assembled variant
+docker compose up -d --wait && (cd tests/e2e && npm ci && npx playwright test) && for s in tests/load/k6/*.js; do k6 run $s; done
 ```
 
 See `TEST-REPORT.md` for what has been run and what runs in CI.
