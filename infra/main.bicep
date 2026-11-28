@@ -47,7 +47,7 @@ param whatsappDispatchTemplate string = ''
 param whatsappPoTemplate string = ''
 param apiMaxReplicas int = 5
 @secure()
-@description('Password for the app's own database role (rows only, no DDL). Empty = the app uses the admin login.')
+@description('Password for the database role the app runs as (rows only, no DDL). Empty = the app uses the admin login.')
 param postgresAppPassword string = ''
 @description('Email for alerts on permanently failed WhatsApp/Tally work and unhandled errors. Empty = no alerts.')
 param alertEmail string = ''
