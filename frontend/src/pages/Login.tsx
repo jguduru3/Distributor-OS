@@ -1,5 +1,25 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { api, ApiError, setToken, User } from "../api";
+import { Icon } from "../components/icons";
+import baBlue from "../assets/ba-logo-blue.png";
+
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <div className="login">
+      <section className="hero" aria-label="About DistributorOS">
+        <img src={baBlue} alt="Better Analytics" />
+        <div className="eb">DistributorOS</div>
+        <h1>Run distribution with <em>control.</em></h1>
+        <p>Orders, stock, credit and collections in one place, in step with Tally.</p>
+        <ul>
+          {["WhatsApp orders become sales orders", "Credit checked before every dispatch", "Live stock across every godown", "Invoices and receipts sync to Tally"].map(t =>
+            <li key={t}><i><Icon name="check" /></i>{t}</li>)}
+        </ul>
+      </section>
+      {children}
+    </div>
+  );
+}
 
 export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const [email, setEmail] = useState("");
@@ -27,16 +47,18 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
 
   if (mode === "signup") return <Signup onLogin={onLogin} onBack={() => setMode("login")} />;
   return (
-    <div className="login">
+    <Shell>
       <form className="card" onSubmit={submit} aria-label="Sign in">
-        <div className="brand" style={{ padding: 0 }}><div className="logo" aria-hidden="true">D</div><div><b>DistributorOS</b><small>Sign in to your business</small></div></div>
+        <div><h2>Sign in</h2></div>
+        <p className="lead">Welcome back. Sign in to your business.</p>
         <label htmlFor="email">Email<input id="email" type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
         <label htmlFor="password">Password<input id="password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
         {err && <div className="err" role="alert">{err}</div>}
         <button className="btn pri" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         {signupOpen && <button type="button" className="btn ghost" onClick={() => setMode("signup")}>New business? Create an account</button>}
+        <div className="legal">A Better Analytics product</div>
       </form>
-    </div>
+    </Shell>
   );
 }
 
@@ -60,9 +82,10 @@ function Signup({ onLogin, onBack }: { onLogin: (u: User) => void; onBack: () =>
     }
   }
   return (
-    <div className="login">
+    <Shell>
       <form className="card" onSubmit={submit} aria-label="Create account">
-        <div className="brand" style={{ padding: 0 }}><div className="logo" aria-hidden="true">D</div><div><b>DistributorOS</b><small>Create your business account</small></div></div>
+        <div><h2>Create your account</h2></div>
+        <p className="lead">Set up your business in a minute.</p>
         <label htmlFor="su-b">Business name<input id="su-b" required maxLength={200} value={f.businessName} onChange={set("businessName")} /></label>
         <label htmlFor="su-g">GSTIN (optional)<input id="su-g" maxLength={15} value={f.gstin} onChange={set("gstin")} /></label>
         <label htmlFor="su-n">Your name<input id="su-n" required maxLength={100} value={f.ownerName} onChange={set("ownerName")} /></label>
@@ -72,6 +95,6 @@ function Signup({ onLogin, onBack }: { onLogin: (u: User) => void; onBack: () =>
         <button className="btn pri" type="submit" disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
         <button type="button" className="btn ghost" onClick={onBack}>I already have an account</button>
       </form>
-    </div>
+    </Shell>
   );
 }

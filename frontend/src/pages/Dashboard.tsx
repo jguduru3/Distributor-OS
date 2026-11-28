@@ -42,7 +42,7 @@ export default function Dashboard() {
           ? <Pill tone="warn">{data.lowStock.slice(0, 4).map(r => String(r.sku)).join(", ")}</Pill>
           : <Pill tone="good">All above reorder</Pill>} />
       </div>
-      {(n(data.expiry?.batches) > 0 || n(data.purchases?.open) > 0) && <div className="grid g-kpi" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))" }}>
+      {(n(data.expiry?.batches) > 0 || n(data.purchases?.open) > 0) && <div className="grid g-kpi" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))" }}>
         {n(data.expiry?.batches) > 0 && <Kpi label="Expired stock" value={lakh(data.expiry?.expiredValue)} detail={<Pill tone={n(data.expiry?.expiredValue) > 0 ? "bad" : "good"}>{lakh(data.expiry?.expiring90Value)} more expires in 90 days</Pill>} />}
         {n(data.purchases?.open) > 0 && <Kpi label="Open purchase orders" value={lakh(data.purchases?.openValue)} detail={n(data.purchases?.late) > 0 ? <Pill tone="bad">{n(data.purchases?.late)} late</Pill> : `${n(data.purchases?.open)} with suppliers`} />}
       </div>}
