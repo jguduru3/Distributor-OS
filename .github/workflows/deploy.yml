@@ -29,12 +29,14 @@ jobs:
   deploy:
     # Only CI runs of pushes to this repository's main deploy. A fork's pull request from a branch named "main"
     # also matches the workflow_run branch filter and must never reach the production secrets.
+    # Skipped (not failed) until the Azure repository variables are set.
     if: >-
+      vars.AZURE_CLIENT_ID != '' && (
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_branch == 'main' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -47,7 +49,7 @@ jobs:
       PREFIX: ${{ vars.APP_PREFIX }}
       TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { ref: '${{ env.TAG }}' }
       - uses: azure/login@v2
         with:
