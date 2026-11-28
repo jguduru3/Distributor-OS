@@ -85,7 +85,8 @@ public class TallySyncService {
             db.sql("UPDATE tally_outbox SET attempts = :a, status = :s, last_error = :e, locked_until = NULL WHERE id = :id AND status = 'POSTING'")
                     .param("a", attempts).param("s", status).param("e", msg.length() > 500 ? msg.substring(0, 500) : msg)
                     .param("id", id).update();
-            log.warn("Tally post failed for outbox {}: {}", id, msg);
+            if ("FAILED".equals(status)) log.error("Tally voucher {} failed permanently after {} attempts: {}", id, attempts, msg);
+            else log.warn("Tally post failed for outbox {}: {}", id, msg);
             return false;
         }
     }

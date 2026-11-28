@@ -7,9 +7,9 @@ stack was driven in a real browser. Machine: Windows 10, JDK 21, Node 24, Postgr
 
 | Suite | Result |
 | --- | --- |
-| Backend unit tests (parser, Tally XML/masters, media parsing, webhook HMAC, architecture rules, production guard) | 20/20 pass |
-| Backend integration tests against Postgres 16 (order flow, credit hold, back-order, concurrency races, webhook, operations, security hardening, integration reliability) | 24/24 pass |
-| Frontend (Vitest) | 40/40 pass; `tsc` and production build clean |
+| Backend unit tests (parser, Tally XML/masters, media parsing, webhook HMAC, architecture rules, production guard, Tally address policy) | 24/24 pass |
+| Backend integration tests against Postgres 16 (order flow, credit hold, back-order, concurrency races, webhook, operations, security hardening, integration reliability, Tally settings) | 27/27 pass |
+| Frontend (Vitest) | 43/43 pass; `tsc` and production build clean |
 | Playwright end to end, real API + web app, demo data (desktop story + every module on desktop and phone) | 21/21 pass |
 | API log during the end-to-end run | No errors |
 
@@ -55,14 +55,31 @@ Those suites still run in CI.
 
 Covered by `ReliabilityIT`: WhatsApp outage then retry (sent exactly twice: one failure, one success), late duplicate dispatch sends nothing, unprocessable webhook kept and retried, dead worker's payload recovered, two racing Tally syncs post 30 vouchers exactly once, dead Tally worker's voucher requeued.
 
-## Still open before enterprise go-live
+## Remaining items, now done
+
+| Item | Change | Tests |
+| --- | --- | --- |
+| Per-business Tally | Each business stores its own Tally address, company and ledger names (V5); owners edit them in **Tally sync**. Addresses are checked on save and before every call (no loopback, link-local, metadata or Azure platform addresses; private ranges only with `TALLY_ALLOW_PRIVATE_NETWORKS`; redirects not followed) | `TallySettingsIT`, `TallyUrlPolicyTest`, 2 UI tests |
+| Failed WhatsApp sends | Owners and accountants see undelivered messages on **WhatsApp orders** and can send them again | `ReliabilityIT`, UI test |
+| Database network | Postgres injected into a VNet subnet with private DNS; no public endpoint or firewall rule. Container Apps environment in the same VNet | Bicep build and lint run in CI (`infra` job) |
+| Least-privilege database role | App connects as `dos_app` (select/insert/update/delete only, no migration history); migrations run as admin and keep the role's grants current. Production refuses to start as the admin | Run locally: full order → payment → Tally flow as `dos_app`; `CREATE TABLE`, `DROP TABLE` and migration-history writes refused |
+| Alerts | Optional email alert (`ALERT_EMAIL`) on permanently failed WhatsApp/Tally work and unhandled errors | Bicep (CI) |
+| Busy database | Pool exhaustion returns `503 BUSY` with `Retry-After` instead of `500` | Concurrency tests |
+
+## CI/CD
+
+| Workflow | What it does |
+| --- | --- |
+| CI (`ci.yml`) on every push and pull request | Backend tests on a Postgres 16 service; SQL PREPARE checks and pgbench races; Bicep build and lint; frontend typecheck, tests and build; the full Docker stack with Playwright end to end and k6 load tests. On a stack failure, container status and logs are published as annotations |
+| Deploy (`deploy.yml`) after a green CI run on `main` | Only for pushes to this repository (never forks); skipped until the Azure variables are set; live settings come from repository variables |
+| Dependabot | Weekly minor and patch updates for Maven, npm, Actions and Docker images; major upgrades are left for planned work |
+
+## Still open
 
 | Item | Why it matters |
 | --- | --- |
-| Postgres network access (`infra/main.bicep`) | Firewall allows all Azure services and the app logs in as the server admin. Move to VNet integration / private endpoint and a least-privilege app role |
-| Queue monitoring | `FAILED` rows in `wa_inbound` and `wa_outbox` are logged as errors but have no screen yet; alert on those log lines (Log Analytics) or add an admin view |
-| Per-tenant Tally settings | Connection, company and ledger names should live on the tenant so several businesses can each connect their own Tally |
-| Rate limits across replicas | Limiter is per replica; use Front Door/WAF or a shared store at scale |
-| Logs | Plain text; Spring Boot 3.4+ adds built-in JSON logs |
-| Image and action pinning | Base images pinned by tag, GitHub Actions by version; pin by digest/SHA for supply-chain policy |
+| Rate limits across replicas | Login limiter is per replica; use Front Door/WAF or a shared store at scale |
+| JSON logs | Plain text today; Spring Boot 3.4+ has built-in structured logging |
+| Digest pinning | Base images pinned by tag and Actions by major version; pin by digest/SHA if your supply-chain policy requires it |
 | Signup | No email verification; keep `SIGNUP_ENABLED=false` until added |
+| Branch protection | Require the CI checks and a review on `main` in the GitHub repository settings |

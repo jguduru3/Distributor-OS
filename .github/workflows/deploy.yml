@@ -1,7 +1,8 @@
 name: Deploy to Azure
 
 # Needs repository variables: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_RG, AZURE_LOCATION, APP_PREFIX
-# and secrets: POSTGRES_ADMIN_PASSWORD, JWT_SECRET (32+ chars), optionally WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET,
+# and secrets: POSTGRES_ADMIN_PASSWORD, POSTGRES_APP_PASSWORD (16+ chars, the app's rows-only DB role),
+# JWT_SECRET (32+ chars); optional variable ALERT_EMAIL; optionally WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET,
 # WHATSAPP_VERIFY_TOKEN. The federated credential (OIDC) needs Contributor + User Access Administrator on the resource group.
 # Live settings for automatic deploys come from repository variables, so a push never resets them to mock:
 # WHATSAPP_MODE (mock|cloud), TALLY_MODE (mock|http), TALLY_URL, TALLY_COMPANY, TALLY_TENANT_IDS, SIGNUP_ENABLED.
@@ -41,6 +42,7 @@ jobs:
     environment: production
     env:
       POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+      POSTGRES_APP_PASSWORD: ${{ secrets.POSTGRES_APP_PASSWORD }}
       JWT_SECRET: ${{ secrets.JWT_SECRET }}
       WHATSAPP_ACCESS_TOKEN: ${{ secrets.WHATSAPP_ACCESS_TOKEN }}
       WHATSAPP_APP_SECRET: ${{ secrets.WHATSAPP_APP_SECRET }}
@@ -64,7 +66,8 @@ jobs:
         run: |
           out=$(az deployment group create -g "$RG" -f infra/main.bicep \
             -p prefix="$PREFIX" deployApps=false enableAi=${{ inputs.enableAi != false }} \
-               postgresAdminPassword="$POSTGRES_ADMIN_PASSWORD" jwtSecret="$JWT_SECRET" \
+               postgresAdminPassword="$POSTGRES_ADMIN_PASSWORD" postgresAppPassword="$POSTGRES_APP_PASSWORD" \
+               jwtSecret="$JWT_SECRET" alertEmail="${{ vars.ALERT_EMAIL }}" \
             --query properties.outputs -o json)
           echo "acr=$(echo "$out" | jq -r .acrName.value)" >> "$GITHUB_OUTPUT"
           echo "server=$(echo "$out" | jq -r .acrLoginServer.value)" >> "$GITHUB_OUTPUT"
@@ -81,7 +84,8 @@ jobs:
             -p prefix="$PREFIX" deployApps=true \
                apiImage="${{ steps.platform.outputs.server }}/dos-api:$TAG" \
                webImage="${{ steps.platform.outputs.server }}/dos-web:$TAG" \
-               postgresAdminPassword="$POSTGRES_ADMIN_PASSWORD" jwtSecret="$JWT_SECRET" \
+               postgresAdminPassword="$POSTGRES_ADMIN_PASSWORD" postgresAppPassword="$POSTGRES_APP_PASSWORD" \
+               jwtSecret="$JWT_SECRET" alertEmail="${{ vars.ALERT_EMAIL }}" \
                whatsappAccessToken="$WHATSAPP_ACCESS_TOKEN" whatsappAppSecret="$WHATSAPP_APP_SECRET" \
                whatsappVerifyToken="$WHATSAPP_VERIFY_TOKEN" \
                whatsappMode='${{ inputs.whatsappMode || vars.WHATSAPP_MODE || 'mock' }}' \

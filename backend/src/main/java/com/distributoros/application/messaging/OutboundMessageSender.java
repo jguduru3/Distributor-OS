@@ -137,6 +137,17 @@ public class OutboundMessageSender {
         return Duration.ofSeconds(Math.min(secs, 3600));
     }
 
+    /** Puts a failed or skipped send of this business back in the queue and sends it now. */
+    public boolean retry(long tenantId, long outboxId) {
+        int n = db.sql("""
+                UPDATE wa_outbox SET status = 'PENDING', attempts = 0, next_attempt_at = now(), last_error = NULL
+                WHERE id = :id AND tenant_id = :t AND status IN ('FAILED','SKIPPED','PENDING')
+                """).param("id", outboxId).param("t", tenantId).update();
+        if (n == 0) return false;
+        executor.execute(() -> dispatch(outboxId));
+        return true;
+    }
+
     /** Retries due sends and reclaims sends whose worker died mid-call. */
     @Scheduled(fixedDelayString = "PT15S", initialDelayString = "PT20S")
     public void drain() {

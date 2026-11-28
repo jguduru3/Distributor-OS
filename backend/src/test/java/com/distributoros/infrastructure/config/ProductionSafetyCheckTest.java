@@ -25,7 +25,9 @@ class ProductionSafetyCheckTest {
         return new MockEnvironment().withProperty("app.env", appEnv)
                 .withProperty("spring.datasource.password", "Str0ng-Prod-Pass")
                 .withProperty("spring.datasource.url", "jdbc:postgresql://db:5432/dos?sslmode=require")
-                .withProperty("spring.flyway.locations", "classpath:db/migration");
+                .withProperty("spring.flyway.locations", "classpath:db/migration")
+                .withProperty("spring.datasource.username", "dos_app")
+                .withProperty("spring.flyway.placeholders.appDbUser", "dos_app");
     }
 
     @Test void productionWithSafeSettingsStarts() {
@@ -37,9 +39,10 @@ class ProductionSafetyCheckTest {
         var e = env("production").withProperty("springdoc.swagger-ui.enabled", "true")
                 .withProperty("spring.datasource.password", "postgres")
                 .withProperty("spring.datasource.url", "jdbc:postgresql://db:5432/dos")
-                .withProperty("spring.flyway.locations", "classpath:db/migration,classpath:db/demo");
+                .withProperty("spring.flyway.locations", "classpath:db/migration,classpath:db/demo")
+                .withProperty("spring.datasource.username", "dosadmin");
         var check = new ProductionSafetyCheck(props("dev-only-secret-change-me-dev-only-secret-change-me", true, "cloud", "local"), e);
-        assertThat(check.problems()).hasSize(8);
+        assertThat(check.problems()).hasSize(9);
         assertThatThrownBy(check::afterPropertiesSet).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("JWT_SECRET").hasMessageContaining("SIMULATE_ENABLED");
     }

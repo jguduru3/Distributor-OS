@@ -70,6 +70,16 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.CONFLICT, "BUSY", "Record is busy, please retry");
     }
 
+    /** Connection pool exhausted or the database briefly unreachable: tell the client to retry, don't report a bug. */
+    @ExceptionHandler({org.springframework.transaction.CannotCreateTransactionException.class,
+            org.springframework.jdbc.CannotGetJdbcConnectionException.class,
+            org.springframework.dao.TransientDataAccessResourceException.class})
+    public ResponseEntity<Map<String, Object>> unavailable(Exception e) {
+        log.warn("Database unavailable: {}", e.getMessage());
+        var r = body(HttpStatus.SERVICE_UNAVAILABLE, "BUSY", "The server is busy. Please try again in a moment.");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "2").body(r.getBody());
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Map<String, Object>> denied(AccessDeniedException e) {
         return body(HttpStatus.FORBIDDEN, "FORBIDDEN", "Your role cannot do this");

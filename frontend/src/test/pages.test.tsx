@@ -96,6 +96,24 @@ describe("whatsapp inbox", () => {
     expect(await screen.findByText("Credit hold: needs owner approval")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve override" })).toBeNull();
     expect(screen.getByRole("button", { name: "Ask for payment first" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Undelivered WhatsApp messages" })).toBeNull();
+  });
+
+  it("shows undelivered WhatsApp messages and sends one again", async () => {
+    const calls = renderAt("/inbox", {
+      "GET /api/inbox": [F.inbox[1]], "GET /api/inbox/2": F.thread2, "GET /api/inbox/2/draft": F.draft2, "GET /api/inventory": F.inventory,
+      "GET /api/whatsapp/outbox": { counts: { FAILED: 1 }, problems: [
+        { id: 77, toPhone: "919822041001", customer: "Mahalaxmi Electricals", preview: "Order SO-1037 confirmed", status: "FAILED", attempts: 8, lastError: "Recipient not on WhatsApp", createdAt: "2026-11-24T05:00:00Z" },
+        { id: 78, toPhone: "919822041002", preview: "Retrying", status: "PENDING", attempts: 2, createdAt: "2026-11-24T05:00:00Z" }] },
+      "POST /api/whatsapp/outbox/77/retry": { ok: true },
+    });
+    const u = userEvent.setup();
+    const box = await screen.findByRole("region", { name: "Undelivered WhatsApp messages" });
+    expect(within(box).getByText("1 WhatsApp message not delivered")).toBeInTheDocument(); // still-retrying ones are not counted
+    await u.click(within(box).getByRole("button", { name: "Show" }));
+    expect(within(box).getByText("Recipient not on WhatsApp")).toBeInTheDocument();
+    await u.click(within(box).getByRole("button", { name: "Send again" }));
+    await waitFor(() => expect(calls.some(c => c.url === "/api/whatsapp/outbox/77/retry" && c.method === "POST")).toBe(true));
   });
 });
 

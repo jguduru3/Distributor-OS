@@ -46,11 +46,57 @@ param whatsappReminderTemplate string = ''
 param whatsappDispatchTemplate string = ''
 param whatsappPoTemplate string = ''
 param apiMaxReplicas int = 5
+@secure()
+@description('Password for the app's own database role (rows only, no DDL). Empty = the app uses the admin login.')
+param postgresAppPassword string = ''
+@description('Email for alerts on permanently failed WhatsApp/Tally work and unhandled errors. Empty = no alerts.')
+param alertEmail string = ''
+@description('Address space for the private network that holds the apps and the database.')
+param vnetAddressPrefix string = '10.40.0.0/16'
 
 var suffix = uniqueString(resourceGroup().id)
 var pgName = '${prefix}-pg-${suffix}'
 var dbName = 'dos'
 var pgAdmin = 'dosadmin'
+var appDbUser = 'dos_app'
+var useAppRole = !empty(postgresAppPassword)
+
+// ---------- Private network: the database has no public endpoint ----------
+resource vnet 'Microsoft.Network/virtualNetworks@2023-11-01' = {
+  name: '${prefix}-vnet'
+  location: location
+  properties: {
+    addressSpace: { addressPrefixes: [vnetAddressPrefix] }
+    subnets: [
+      {
+        name: 'apps'
+        properties: {
+          addressPrefix: cidrSubnet(vnetAddressPrefix, 23, 0)
+          delegations: [{ name: 'apps', properties: { serviceName: 'Microsoft.App/environments' } }]
+        }
+      }
+      {
+        name: 'postgres'
+        properties: {
+          addressPrefix: cidrSubnet(vnetAddressPrefix, 24, 2)
+          delegations: [{ name: 'pg', properties: { serviceName: 'Microsoft.DBforPostgreSQL/flexibleServers' } }]
+        }
+      }
+    ]
+  }
+}
+
+resource pgDns 'Microsoft.Network/privateDnsZones@2020-06-01' = {
+  name: '${prefix}.private.postgres.database.azure.com'
+  location: 'global'
+}
+
+resource pgDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
+  parent: pgDns
+  name: '${prefix}-vnet-link'
+  location: 'global'
+  properties: { registrationEnabled: false, virtualNetwork: { id: vnet.id } }
+}
 
 resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: '${prefix}-logs'
@@ -130,7 +176,13 @@ resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2022-12-01' = {
     storage: { storageSizeGB: 32 }
     backup: { backupRetentionDays: 14, geoRedundantBackup: 'Disabled' }
     highAvailability: { mode: 'Disabled' }
+    // VNet-injected: reachable only from the private network (no firewall rules, no public endpoint)
+    network: {
+      delegatedSubnetResourceId: '${vnet.id}/subnets/postgres'
+      privateDnsZoneArmResourceId: pgDns.id
+    }
   }
+  dependsOn: [pgDnsLink]
 }
 
 resource pgDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2022-12-01' = {
@@ -139,12 +191,6 @@ resource pgDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2022-12-01' =
   properties: { charset: 'UTF8', collation: 'en_US.utf8' }
 }
 
-// Allows Azure-hosted services (Container Apps) to connect. For stricter isolation, move to VNet integration.
-resource pgAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2022-12-01' = {
-  parent: pg
-  name: 'AllowAzureServices'
-  properties: { startIpAddress: '0.0.0.0', endIpAddress: '0.0.0.0' }
-}
 
 resource speech 'Microsoft.CognitiveServices/accounts@2023-05-01' = if (enableAi) {
   name: '${prefix}-speech-${suffix}'
@@ -166,6 +212,8 @@ resource env 'Microsoft.App/managedEnvironments@2024-03-01' = {
   name: '${prefix}-env'
   location: location
   properties: {
+    vnetConfiguration: { infrastructureSubnetId: '${vnet.id}/subnets/apps', internal: false }
+    workloadProfiles: [{ name: 'Consumption', workloadProfileType: 'Consumption' }]
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
@@ -180,15 +228,17 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   name: '${prefix}-api'
   location: location
   identity: { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
-  dependsOn: [acrPull, blobWriter, pgDb, pgAzure]
+  dependsOn: [acrPull, blobWriter, pgDb]
   properties: {
     managedEnvironmentId: env.id
+    workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
       ingress: { external: false, targetPort: 8080, transport: 'http', allowInsecure: true }
       registries: [{ server: acr.properties.loginServer, identity: identity.id }]
       secrets: [
-        { name: 'db-password', value: postgresAdminPassword }
+        { name: 'db-admin-password', value: postgresAdminPassword }
+        { name: 'db-password', value: useAppRole ? postgresAppPassword : postgresAdminPassword }
         { name: 'jwt-secret', value: jwtSecret }
         { name: 'wa-token', value: empty(whatsappAccessToken) ? 'unset' : whatsappAccessToken }
         { name: 'wa-secret', value: empty(whatsappAppSecret) ? 'unset' : whatsappAppSecret }
@@ -204,8 +254,13 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         resources: { cpu: json('1.0'), memory: '2Gi' }
         env: [
           { name: 'DATABASE_URL', value: 'jdbc:postgresql://${pg.properties.fullyQualifiedDomainName}:5432/${dbName}?sslmode=require' }
-          { name: 'DATABASE_USER', value: pgAdmin }
+          // the app runs as a rows-only role; migrations (and the role's grants) run as the admin
+          { name: 'DATABASE_USER', value: useAppRole ? appDbUser : pgAdmin }
           { name: 'DATABASE_PASSWORD', secretRef: 'db-password' }
+          { name: 'SPRING_FLYWAY_USER', value: pgAdmin }
+          { name: 'SPRING_FLYWAY_PASSWORD', secretRef: 'db-admin-password' }
+          { name: 'DB_APP_USER', value: useAppRole ? appDbUser : '' }
+          { name: 'DB_APP_PASSWORD', secretRef: 'db-password' }
           { name: 'FLYWAY_LOCATIONS', value: loadDemoData ? 'classpath:db/migration,classpath:db/demo' : 'classpath:db/migration' }
           { name: 'JWT_SECRET', secretRef: 'jwt-secret' }
           { name: 'BLOB_MODE', value: 'azure' }
@@ -258,6 +313,7 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   dependsOn: [acrPull]
   properties: {
     managedEnvironmentId: env.id
+    workloadProfileName: 'Consumption'
     configuration: {
       activeRevisionsMode: 'Single'
       ingress: { external: true, targetPort: 8080, transport: 'auto', allowInsecure: false }
@@ -273,6 +329,41 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
       }]
       scale: { minReplicas: 1, maxReplicas: 3, rules: [{ name: 'http', http: { metadata: { concurrentRequests: '100' } } }] }
     }
+  }
+}
+
+// ---------- Alerts: work that gave up (WhatsApp in/out, Tally) and unhandled API errors ----------
+resource alertGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmail)) {
+  name: '${prefix}-alerts'
+  location: 'global'
+  properties: {
+    groupShortName: take('${prefix}alrt', 12)
+    enabled: true
+    emailReceivers: [{ name: 'ops', emailAddress: alertEmail, useCommonAlertSchema: true }]
+  }
+}
+
+resource failureAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (!empty(alertEmail) && deployApps) {
+  name: '${prefix}-api-failures'
+  location: location
+  properties: {
+    displayName: 'DistributorOS: failed integrations or unhandled errors'
+    description: 'WhatsApp or Tally work that failed permanently, or an unhandled API error. Search the log line for its request id.'
+    severity: 2
+    enabled: true
+    scopes: [logs.id]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT5M'
+    criteria: {
+      allOf: [{
+        query: 'ContainerAppConsoleLogs_CL | where ContainerAppName_s == "${prefix}-api" | where Log_s has "failed permanently" or Log_s has "Unhandled error"'
+        timeAggregation: 'Count'
+        operator: 'GreaterThan'
+        threshold: 0
+        failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+      }]
+    }
+    actions: { actionGroups: [alertGroup.id] }
   }
 }
 

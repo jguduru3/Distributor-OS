@@ -54,6 +54,25 @@ jobs:
       - name: Concurrency stress on stock, numbering and payments (pgbench)
         run: bash tests/load/pgbench/run.sh
 
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and lint the Azure template (no Azure login needed)
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep lint --file infra/main.bicep --diagnostics-format sarif > lint.sarif || true
+          python3 - <<'EOF'
+          import json, sys
+          runs = json.load(open("lint.sarif"))["runs"]
+          results = [r for run in runs for r in run.get("results", [])]
+          for r in results:
+              loc = r["locations"][0]["physicalLocation"]
+              print(f"::{'error' if r.get('level') == 'error' else 'warning'} file=infra/main.bicep,line={loc['region']['startLine']}::{r['ruleId']}: {r['message']['text']}")
+          sys.exit(1 if any(r.get("level") == "error" for r in results) else 0)
+          EOF
+
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }

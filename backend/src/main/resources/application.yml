@@ -21,6 +21,11 @@ spring:
     locations: ${FLYWAY_LOCATIONS:classpath:db/migration}
     # demo data uses V1000+; real migrations added later (V2, V3...) must still apply on demo databases
     out-of-order: true
+    # afterMigrate__app_role.sql: with DB_APP_USER set, run the app as a rows-only role (migrations stay on the
+    # admin via SPRING_FLYWAY_USER / SPRING_FLYWAY_PASSWORD, and DATABASE_USER becomes DB_APP_USER)
+    placeholders:
+      appDbUser: ${DB_APP_USER:}
+      appDbPassword: ${DB_APP_PASSWORD:}
   servlet:
     multipart:
       max-file-size: 5MB

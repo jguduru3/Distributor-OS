@@ -87,8 +87,10 @@ Previews: `docs/ui/desktop.png`, `docs/ui/tablet.png`, `docs/ui/phone.png`.
 | `APP_ENV` | `dev` | `production` refuses to start with development defaults (dev JWT secret, simulator on, Swagger on, default DB password, no `sslmode=require`, demo data, local blob storage). Bicep sets it unless demo data is loaded |
 | `JWT_SECRET` | dev value | 32+ characters in production |
 | `WHATSAPP_MODE` | `mock` | `cloud` needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` |
-| `TALLY_MODE` | `mock` | `http` posts XML to `TALLY_URL` (TallyPrime port 9000 through a relay or VPN) |
-| `TALLY_TENANT_IDS` | empty | With `TALLY_MODE=http`, the tenant ids allowed to use that Tally connection (it belongs to one business). Others get `409 TALLY_NOT_CONNECTED` and their vouchers stay queued |
+| `TALLY_MODE` | `mock` | `http` posts XML to each business's own Tally address (set by its owner in **Tally sync → Edit connection**; TallyPrime port 9000 through a relay or VPN) |
+| `TALLY_URL`, `TALLY_TENANT_IDS` | empty | Optional shared Tally address, used only by the tenant ids listed. Businesses with neither get `409 TALLY_NOT_CONNECTED` and their vouchers stay queued |
+| `TALLY_ALLOW_PRIVATE_NETWORKS` | `false` | Allow Tally addresses in private ranges (a Tally PC on a VPN). Loopback, link-local, cloud metadata and Azure platform addresses are always refused |
+| `DB_APP_USER`, `DB_APP_PASSWORD` | empty | The app connects as this rows-only role (no DDL); migrations run as `SPRING_FLYWAY_USER`, which also creates the role and its grants. Required in production |
 | `BLOB_MODE` | `local` | `azure` uses `AZURE_STORAGE_CONNECTION_STRING` or `AZURE_STORAGE_ACCOUNT_URL` + managed identity |
 | `SIMULATE_ENABLED` | `false` | Lets users inject test WhatsApp messages; docker compose turns it on for local use |
 | `SWAGGER_ENABLED` | `false` | API docs at `/swagger-ui.html` |
@@ -97,7 +99,7 @@ Previews: `docs/ui/desktop.png`, `docs/ui/tablet.png`, `docs/ui/phone.png`.
 | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`, `AZURE_SPEECH_LANGUAGE` | off | Voice-note transcription (Bicep creates the resource) |
 | `AZURE_VISION_ENDPOINT`, `AZURE_VISION_KEY` | off | Reading photos of handwritten order lists |
 | `WHATSAPP_REMINDER_TEMPLATE`, `WHATSAPP_DISPATCH_TEMPLATE`, `WHATSAPP_PO_TEMPLATE` | plain text | Approved Meta templates for messages outside the 24-hour window |
-| `TALLY_PURCHASE_LEDGER`, `TALLY_INPUT_CGST_LEDGER`, `TALLY_INPUT_SGST_LEDGER`, `TALLY_DEBTORS_GROUP` | see application.yml | Tally ledger names |
+| `TALLY_COMPANY`, `TALLY_*_LEDGER`, `TALLY_DEBTORS_GROUP` | see application.yml | Default Tally company and ledger names; each business can override them |
 
 ## Deploy to Azure
 
@@ -105,14 +107,22 @@ Previews: `docs/ui/desktop.png`, `docs/ui/tablet.png`, `docs/ui/phone.png`.
    and give it Contributor and User Access Administrator on the target resource group.
 2. Repository variables: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_RG`, `AZURE_LOCATION`
    (e.g. `centralindia`), `APP_PREFIX` (e.g. `dosprod`).
-3. Repository secrets: `POSTGRES_ADMIN_PASSWORD`, `JWT_SECRET`, and the three `WHATSAPP_*` values when going live.
+3. Repository secrets: `POSTGRES_ADMIN_PASSWORD`, `POSTGRES_APP_PASSWORD` (16+ characters, for the app's rows-only
+   database role), `JWT_SECRET` (32+ characters), and the three `WHATSAPP_*` values when going live. Optional
+   variables: `ALERT_EMAIL` (alerts on permanently failed WhatsApp/Tally work and unhandled errors), and the live
+   settings `WHATSAPP_MODE`, `TALLY_MODE`, `TALLY_URL`, `TALLY_COMPANY`, `TALLY_TENANT_IDS`, `SIGNUP_ENABLED`.
+   Until the Azure variables exist, the deploy workflow is skipped. Give the `production` environment required reviewers.
 4. Push to `main`. When CI passes, **Deploy to Azure** creates the platform, builds both images in ACR, deploys the
    two container apps and smoke-tests the URL. Run it manually to load demo data or switch WhatsApp and Tally to live.
 5. In Meta's WhatsApp settings, set the webhook to the `whatsappWebhookUrl` shown in the deploy summary and set the
    tenant's `wa_phone_number_id` in the `tenants` table.
 
-The API has internal ingress only; the public web app proxies `/api`. Blob Storage has shared keys disabled and is
-reached through the app's managed identity.
+The apps run in a private network (VNet). Postgres is injected into its own subnet with private DNS and has no
+public endpoint; the app connects as a rows-only role. The API has internal ingress only; the public web app proxies
+`/api`. Blob Storage has shared keys disabled and is reached through the app's managed identity. With
+`APP_ENV=production` (set by Bicep unless demo data is loaded) the API refuses to start with unsafe settings.
+The network layout only applies to a new deployment: an existing public Postgres server cannot be moved into a VNet
+in place.
 
 ## Tests
 

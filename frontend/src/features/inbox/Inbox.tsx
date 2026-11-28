@@ -13,6 +13,34 @@ interface Thread extends Conv { customerId?: number; tier?: string; orderId?: nu
 interface Draft { lines: DraftLine[]; credit?: DraftCredit; unknownCustomer?: boolean; godownId?: number; licence?: { number?: string; expiry?: string } }
 interface Product { id: number; sku: string; name: string }
 
+interface Problem { id: number; toPhone: string; customer?: string; preview: string; status: string; attempts: number; lastError?: string; createdAt: string }
+
+/** Owners and accountants see WhatsApp messages that could not be delivered, and can send them again. */
+function DeliveryProblems() {
+  const user = useUser();
+  const allowed = can(user, "OWNER", "ACCOUNTANT");
+  const r = useApi(s => (allowed ? api<{ problems: Problem[] }>("/api/whatsapp/outbox", { signal: s }) : Promise.resolve({ problems: [] })), [allowed]);
+  const { busy, run } = useAction();
+  const [show, setShow] = useState(false);
+  const items = r.data?.problems.filter(p => p.status !== "PENDING") ?? [];
+  if (!allowed || items.length === 0) return null;
+  return (
+    <div className="card" role="region" aria-label="Undelivered WhatsApp messages">
+      <div className="card-h"><h2>{items.length} WhatsApp message{items.length === 1 ? "" : "s"} not delivered</h2>
+        <button className="btn sm" onClick={() => setShow(!show)} aria-expanded={show}>{show ? "Hide" : "Show"}</button></div>
+      {show && <div className="tbl-wrap"><table>
+        <thead><tr><th>To</th><th>Message</th><th>Why</th><th /></tr></thead>
+        <tbody>{items.map(p => (
+          <tr key={p.id}><td>{p.customer ?? "+" + p.toPhone}<span className="sub">{time(p.createdAt)}</span></td>
+            <td className="sub">{p.preview}</td>
+            <td className="sub">{p.status === "SKIPPED" ? "No WhatsApp number set up for this business" : p.lastError}</td>
+            <td><button className="btn sm" disabled={busy} onClick={() => run(() => post(`/api/whatsapp/outbox/${p.id}/retry`), "Sending again").then(r.reload).catch(() => {})}>Send again</button></td></tr>
+        ))}</tbody>
+      </table></div>}
+    </div>
+  );
+}
+
 export default function Inbox() {
   const list = useApi(s => api<Conv[]>("/api/inbox", { signal: s }));
   const [sel, setSel] = useState<number | null>(null);
@@ -26,6 +54,7 @@ export default function Inbox() {
       <PageTop title="WhatsApp orders" sub="Incoming messages are matched to your item master and turned into draft sales orders.">
         <button className="btn sm" onClick={list.reload}>Refresh</button>
       </PageTop>
+      <DeliveryProblems />
       {!list.data ? <Loading error={list.error} onRetry={list.reload} /> : list.data.length === 0 ? (
         <div className="card empty">No WhatsApp messages yet.</div>
       ) : (

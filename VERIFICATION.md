@@ -60,5 +60,5 @@ A second demo business, **Sai Medico Distributors** (`owner@pharma.demo.in`), sh
 
 ## Verification status
 
-Updated 28 Nov 2026: the backend now compiles and runs. All 44 backend tests, 40 frontend tests and 21 Playwright
+Updated 28 Nov 2026: the backend now compiles and runs. All 51 backend tests, 43 frontend tests and 21 Playwright
 end-to-end tests pass against a live stack. See `TEST-REPORT.md` for results, fixes and what is still open.

@@ -71,14 +71,48 @@ class ReliabilityIT extends IntegrationTestBase {
     }
 
     @Test
+    void failedSendsAreListedAndCanBeRetried() {
+        long conv = conversationWithMessage();
+        post(owner, "/api/inbox/" + conv + "/reply", Map.of("body", "Your order is ready"));
+        long msg = lastOutgoingMessage(conv);
+        eventually(() -> "SENT".equals(outboxFor(msg).get("status")));
+        // as if Meta had refused it eight times
+        db.sql("UPDATE wa_outbox SET status = 'FAILED', attempts = 8, last_error = 'Recipient not on WhatsApp' WHERE message_id = :m")
+                .param("m", msg).update();
+
+        String accountant = login("accounts@demo.in");
+        var status = getMap(accountant, "/api/whatsapp/outbox").getBody();
+        @SuppressWarnings("unchecked")
+        var problems = (java.util.List<Map<String, Object>>) status.get("problems");
+        var failed = problems.stream().filter(p -> "Recipient not on WhatsApp".equals(p.get("lastError"))).findFirst().orElseThrow();
+        assertThat(failed.get("preview")).isEqualTo("Your order is ready");
+        assertThat(getStatus(login("amit@demo.in"), "/api/whatsapp/outbox")).isEqualTo(HttpStatus.FORBIDDEN);
+        // another business cannot retry it
+        String other = (String) rest.postForEntity("/api/signup", Map.of("businessName", "Other Co", "ownerName", "O",
+                "email", "other" + newPhone() + "@new.example", "password", "Start@2026"), Map.class).getBody().get("token");
+        assertThat(post(other, "/api/whatsapp/outbox/" + id(failed.get("id")) + "/retry", Map.of()).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        assertThat(post(accountant, "/api/whatsapp/outbox/" + id(failed.get("id")) + "/retry", Map.of()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        eventually(() -> "SENT".equals(outboxFor(msg).get("status")));
+        verify(wa, times(2)).sendText(anyString(), anyString(), eq("Your order is ready"));
+    }
+
+    @Test
     void aClaimedSendCannotBeSentTwice() {
         long conv = conversationWithMessage();
         post(owner, "/api/inbox/" + conv + "/reply", Map.of("body", "Only once please"));
         long msg = lastOutgoingMessage(conv);
         eventually(() -> "SENT".equals(outboxFor(msg).get("status")));
+        var first = outboxFor(msg);
         long id = db.sql("SELECT id FROM wa_outbox WHERE message_id = :m").param("m", msg).query(Long.class).single();
-        sender.dispatch(id); // a late duplicate dispatch (other replica, worker) finds nothing to claim
-        verify(wa, times(1)).sendText(anyString(), anyString(), eq("Only once please"));
+        // late duplicate dispatches (another replica, the worker) find nothing to claim: no second attempt
+        var a = java.util.concurrent.CompletableFuture.runAsync(() -> sender.dispatch(id));
+        var b = java.util.concurrent.CompletableFuture.runAsync(() -> sender.dispatch(id));
+        a.join();
+        b.join();
+        var after = outboxFor(msg);
+        assertThat(after.get("attempts")).isEqualTo(1);
+        assertThat(after.get("wa_message_id")).isEqualTo(first.get("wa_message_id"));
     }
 
     @Test

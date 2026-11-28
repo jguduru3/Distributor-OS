@@ -63,6 +63,10 @@ public class ProductionSafetyCheck implements InitializingBean {
             p.add("DATABASE_URL must use sslmode=require or verify-full");
         }
         if (env.getProperty("spring.flyway.locations", "").contains("db/demo")) p.add("FLYWAY_LOCATIONS includes demo data");
+        String appUser = env.getProperty("spring.flyway.placeholders.appDbUser", "");
+        if (appUser.isBlank() || !appUser.equals(env.getProperty("spring.datasource.username", ""))) {
+            p.add("The app must connect as its rows-only role: set DB_APP_USER (and DATABASE_USER to the same role)");
+        }
         var wa = props.whatsapp();
         if (wa.isCloud() && (blank(wa.accessToken()) || blank(wa.appSecret()) || blank(wa.verifyToken()))) {
             p.add("WHATSAPP_MODE=cloud needs WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET and WHATSAPP_VERIFY_TOKEN");
