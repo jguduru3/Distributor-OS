@@ -27,6 +27,18 @@ The demo tenant and data load only when `FLYWAY_LOCATIONS` includes `classpath:d
 Without Docker: run Postgres 16 with a `dos` database, then `cd backend && mvn spring-boot:run` and
 `cd frontend && npm install && npm run dev` (Vite proxies `/api` to port 8080).
 
+## Interface
+
+Built on the Better Analytics design system: Plus Jakarta Sans (bundled), Better Analytics blue for actions and data, glass panels over a quiet ambient background, pill controls and soft depth. Light, dark or follow-the-device appearance (switch in the top bar).
+
+| Screen size | Layout |
+| --- | --- |
+| Desktop (over 1100px) | Glass sidebar grouped as Operate / Money / Admin, sticky top bar with breadcrumb, appearance switch and account menu |
+| Tablet (821-1100px) | Sidebar collapses to an icon rail; charts stack |
+| Phone (820px and under) | Top bar with business name, bottom tab bar (four main modules + More sheet), tables reflow into cards, WhatsApp inbox opens as list then chat, forms open as bottom sheets |
+
+Previews: `docs/ui/desktop.png`, `docs/ui/tablet.png`, `docs/ui/phone.png`.
+
 ## Roles
 
 | Role | Can do |

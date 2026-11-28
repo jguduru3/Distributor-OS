@@ -16,6 +16,7 @@ interface Product { id: number; sku: string; name: string }
 export default function Inbox() {
   const list = useApi(s => api<Conv[]>("/api/inbox", { signal: s }));
   const [sel, setSel] = useState<number | null>(null);
+  const [open, setOpen] = useState(false); // phones: list first, then the chosen conversation
   useEffect(() => {
     if (sel === null && list.data?.length) setSel(list.data[0].id);
   }, [list.data, sel]);
@@ -28,10 +29,10 @@ export default function Inbox() {
       {!list.data ? <Loading error={list.error} onRetry={list.reload} /> : list.data.length === 0 ? (
         <div className="card empty">No WhatsApp messages yet.</div>
       ) : (
-        <div className="inbox">
+        <div className={"inbox" + (open ? " detail" : "")}>
           <div className="card chats" role="list">
             {list.data.map(c => (
-              <button key={c.id} role="listitem" className={"chat-i" + (c.id === sel ? " on" : "")} onClick={() => setSel(c.id)}>
+              <button key={c.id} role="listitem" className={"chat-i" + (c.id === sel ? " on" : "")} onClick={() => { setSel(c.id); setOpen(true); }}>
                 <div className="t">{c.customer ?? "+" + c.phone}<span>{time(c.lastMessageAt)}</span></div>
                 <p>{c.kind === "VOICE" ? "Voice note: " : ""}{(c.preview ?? "").replace(/\n/g, " · ")}</p>
                 {c.status === "NEW" ? <Pill tone="bad">New order</Pill>
@@ -40,14 +41,14 @@ export default function Inbox() {
               </button>
             ))}
           </div>
-          {sel !== null && <Conversation key={sel} id={sel} onChanged={list.reload} />}
+          {sel !== null && <Conversation key={sel} id={sel} onChanged={list.reload} onBack={() => setOpen(false)} />}
         </div>
       )}
     </>
   );
 }
 
-function Conversation({ id, onChanged }: { id: number; onChanged: () => void }) {
+function Conversation({ id, onChanged, onBack }: { id: number; onChanged: () => void; onBack: () => void }) {
   const t = useApi(s => api<Thread>(`/api/inbox/${id}`, { signal: s }), [id]);
   const [text, setText] = useState("");
   const user = useUser();
@@ -71,7 +72,7 @@ function Conversation({ id, onChanged }: { id: number; onChanged: () => void }) 
   return (
     <>
       <div className="thread">
-        <div className="thread-h"><div><b>{th.customer ?? "Unknown number"}</b>
+        <div className="thread-h"><button type="button" className="back" onClick={onBack} aria-label="Back to chats">‹</button><div className="who"><b>{th.customer ?? "Unknown number"}</b>
           <div className="sub">{[th.town, "+" + th.phone, th.tier].filter(Boolean).join(" · ")}</div></div></div>
         <div className="msgs" ref={msgsRef}>
           {th.messages.map(m => (

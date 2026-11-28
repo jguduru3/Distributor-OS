@@ -33,7 +33,7 @@ export default function Dashboard() {
           <button className="btn sm" onClick={reload}>Refresh</button>
         </div>
       </PageTop>
-      <div className="grid g-kpi">
+      <div className="grid g-kpi g-kpi-fit">
         <Kpi label="Sales today" value={lakh(k.salesToday)} detail={`${n(k.ordersToday)} orders · same day last week ${lakh(k.salesSameDayLastWeek)}`} />
         <Kpi label="Open orders" value={n(k.openOrders)} detail={`${lakh(k.openOrderValue)} reserved, not dispatched`} />
         <Kpi label="Receivables" value={lakh(k.receivables)} detail={<Pill tone={overdueShare > 0.3 ? "bad" : "warn"}>{lakh(k.overdue30)} over 30 days</Pill>} />
@@ -41,11 +41,9 @@ export default function Dashboard() {
         <Kpi label="Low stock" value={`${data.lowStock.length} SKU${data.lowStock.length === 1 ? "" : "s"}`} detail={data.lowStock.length
           ? <Pill tone="warn">{data.lowStock.slice(0, 4).map(r => String(r.sku)).join(", ")}</Pill>
           : <Pill tone="good">All above reorder</Pill>} />
-      </div>
-      {(n(data.expiry?.batches) > 0 || n(data.purchases?.open) > 0) && <div className="grid g-kpi" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(200px,1fr))" }}>
         {n(data.expiry?.batches) > 0 && <Kpi label="Expired stock" value={lakh(data.expiry?.expiredValue)} detail={<Pill tone={n(data.expiry?.expiredValue) > 0 ? "bad" : "good"}>{lakh(data.expiry?.expiring90Value)} more expires in 90 days</Pill>} />}
         {n(data.purchases?.open) > 0 && <Kpi label="Open purchase orders" value={lakh(data.purchases?.openValue)} detail={n(data.purchases?.late) > 0 ? <Pill tone="bad">{n(data.purchases?.late)} late</Pill> : `${n(data.purchases?.open)} with suppliers`} />}
-      </div>}
+      </div>
       <div className="grid g-2">
         <div className="card"><div className="card-h"><h2>Daily sales, incl. GST</h2><span className="hint">Working days, last 30 days + today</span></div>
           <LineChart data={series} label="Daily sales for the last 30 working days" /></div>

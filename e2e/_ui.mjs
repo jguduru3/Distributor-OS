@@ -9,7 +9,7 @@ const R = { "GET /api/me": D.me, "GET /api/signup": { enabled: true }, "GET /api
   "GET /api/purchases": D.purchases, "GET /api/purchases/suggestions": D.suggestions, "GET /api/suppliers": D.suppliers, "GET /api/field/salespeople": [] };
 const b = await chromium.launch();
 async function shot(name, path, o = {}) {
-  const ctx = await b.newContext({ viewport: o.vp ?? { width: 1440, height: 900 }, deviceScaleFactor: o.dsf ?? 1, ...(o.dev ?? {}), colorScheme: o.dark ? "dark" : "light" });
+  const ctx = await b.newContext({ viewport: o.vp ?? { width: 1440, height: 900 }, deviceScaleFactor: o.dsf ?? HI, ...(o.dev ?? {}), colorScheme: o.dark ? "dark" : "light" });
   if (!o.out) await ctx.addInitScript(() => sessionStorage.setItem("dos.token", "demo"));
   await ctx.route("**/api/**", r => { const u = new URL(r.request().url()); const h = R[`${r.request().method()} ${u.pathname}`];
     return r.fulfill({ status: h !== undefined ? 200 : 404, contentType: "application/json", body: JSON.stringify(h ?? { message: "no mock" }) }); });
@@ -20,6 +20,9 @@ async function shot(name, path, o = {}) {
   if (errs.length) console.log(name, errs.slice(0, 3)); await ctx.close();
 }
 const which = process.argv.slice(2);
+const HI = process.env.HI ? 2 : 1;
+const PH = { dev: devices["iPhone 13"] };
+const TAB = { vp: { width: 1024, height: 768 } };
 const all = {
   login: () => shot("login", "/", { out: true }),
   dash: () => shot("dash", "/"),
@@ -30,6 +33,18 @@ const all = {
   coll: () => shot("coll", "/collections"),
   dark: () => shot("dark", "/", { dark: true }),
   phone: () => shot("phone", "/", { dev: devices["iPhone 13"], full: false }),
+  m_dash: () => shot("m_dash", "/", { ...PH, full: false }),
+  m_inbox: () => shot("m_inbox", "/inbox", { ...PH, full: false, act: p => p.locator(".chat-i").first().click() }),
+  m_orders: () => shot("m_orders", "/orders", { ...PH, full: false }),
+  m_coll: () => shot("m_coll", "/collections", { ...PH, full: false }),
+  m_inv: () => shot("m_inv", "/inventory", { ...PH, full: false }),
+  m_login: () => shot("m_login", "/", { ...PH, out: true }),
+  m_more: () => shot("m_more", "/", { ...PH, act: p => p.locator(".more-btn").click() }),
+  m_dark: () => shot("m_dark", "/orders", { ...PH, dark: true }),
+  m_field: () => shot("m_field", "/field", { ...PH }),
+  menu: () => shot("menu", "/", { act: p => p.locator(".avatar-btn").click() }),
+  t_dash: () => shot("t_dash", "/", TAB),
+  t_inbox: () => shot("t_inbox", "/inbox", { ...TAB, act: p => p.locator(".chat-i").first().click() }),
   modal: () => shot("modal", "/orders", { act: async p => { const bt = p.getByRole("button", { name: /new order/i }); if (await bt.count()) await bt.first().click(); } }),
 };
 for (const k of (which.length ? which : Object.keys(all))) await all[k]();
