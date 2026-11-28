@@ -49,7 +49,7 @@ jobs:
       PREFIX: ${{ vars.APP_PREFIX }}
       TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with: { ref: '${{ env.TAG }}' }
       - uses: azure/login@v2
         with:
