@@ -5,9 +5,7 @@ export function useTableLabels(root: RefObject<HTMLElement>) {
   useEffect(() => {
     const el = root.current;
     if (!el || typeof MutationObserver === "undefined") return;
-    let queued = false;
     const label = () => {
-      queued = false;
       el.querySelectorAll("table").forEach(t => {
         const heads = Array.from(t.querySelectorAll("thead th")).map(th => th.textContent?.trim() ?? "");
         if (!heads.length) { t.classList.add("ptable"); return; }
@@ -22,7 +20,10 @@ export function useTableLabels(root: RefObject<HTMLElement>) {
         });
       });
     };
-    const obs = new MutationObserver(() => { if (!queued) { queued = true; requestAnimationFrame(label); } });
+    // Observer callbacks run before the next paint, so new rows are labelled (and reflow into cards on phones)
+    // without ever showing a wide table. Not requestAnimationFrame: it is delayed or paused in background tabs.
+    // Only childList is observed, so setting data-label here does not re-trigger the observer.
+    const obs = new MutationObserver(label);
     obs.observe(el, { childList: true, subtree: true });
     label();
     return () => obs.disconnect();

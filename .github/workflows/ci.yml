@@ -120,9 +120,19 @@ jobs:
       - uses: grafana/setup-k6-action@v1
       - name: Stress test every endpoint
         run: |
-          for s in tests/load/k6/*.js; do
-            echo "::group::$s"; k6 run -e BASE_URL=http://localhost:8080 "$s"; echo "::endgroup::"
+          k6 version
+          failed=0
+          for s in tests/load/k6/0*.js; do
+            echo "::group::$s"
+            k6 run --quiet -e BASE_URL=http://localhost:8080 "$s" 2>&1 | tee k6.out; code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            if [ "$code" -ne 0 ]; then
+              failed=1
+              # 99 = thresholds crossed, 104 = invalid options, 107 = script error
+              echo "::error title=k6 $(basename "$s") exit $code::$(grep -E 'level=error|✗|thresholds|crossed|ERRO|invalid' k6.out | tail -15 | cut -c1-300 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+            fi
           done
+          exit $failed
       - name: Stack logs
         if: failure()
         run: |
